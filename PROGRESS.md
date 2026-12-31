@@ -1,6 +1,6 @@
 # The Seventh Bell — Progress Checklist
 
-> **Current Step:** Step 1 (Planning & Art Bible) — **Waiting for user approval**  
+> **Current Step:** Step 2 (Art Test & Sprite Viewer) — **In progress**  
 > **Target Demo Length:** 15–20 minutes, high polish over breadth  
 > **Last Updated:** 2026-12-31
 
@@ -12,23 +12,23 @@
 - [x] Write `AGENTS.md` (lasting project rules distilled from prompt)
 - [x] Write short implementation plan artifact for review
 - [x] Initialize git repository and commit Step 1 files
-- [ ] **GATE:** User approves plan & art direction before Step 2 begins
+- [x] **GATE:** User approves plan & art direction before Step 2 begins
 
 ---
 
 ## Step 2 — Art Test & Sprite Viewer *(STOP & GET APPROVAL)*
-- [ ] Scaffold TypeScript + Vite + Three.js project (clean separation: `src/game/` logic, `src/render/` Three.js, `src/data/` JSON/TS data, `src/config/names.ts`)
-- [ ] Write automated sprite normalization & packing script (`scripts/pack-sprites.mjs` or `.py`): identical canvas, foot baseline alignment, scale match, palette snap, edge halo cleanup, JSON atlas output
-- [ ] Generate **Rowan Hale** master reference image
-- [ ] Generate Rowan's full field sprite set (`96x128`, 4 dirs: idle 4f, walk 6f+, run 6f+, interact 4f+)
-- [ ] Generate Rowan's full battle sprite set (`256x256`: idle, ready, attack_chain 8f+, cast, guard, hurt, low_health, knocked_out, victory, special/Resonance)
-- [ ] Generate Rowan's 6 dialogue portrait expressions (`256x256`)
-- [ ] Generate **1 enemy** master reference + battle animations (idle, attack, hurt, defeat)
-- [ ] Build `/viewer` sprite viewer page (light, dark & in-game backgrounds, animation playback, anchor/baseline guide, loop checker)
-- [ ] Inspect every animation in `/viewer` — redo any frame with sliding feet, flicker, halos, outfit drift, or loop pops
-- [ ] Build 1 detailed dusk canal town corner (foreground/midground/background, rain ripples, swaying lanterns, wet reflections, dynamic shadow, particles, 60 fps target)
-- [ ] Run in browser, verify zero console errors, capture screenshots, update `PROGRESS.md`, commit
-- [ ] **GATE:** User approves look & sprite quality before Step 3 begins
+- [x] Scaffold TypeScript + Vite + Three.js project (clean separation: `src/game/` logic, `src/render/` Three.js, `src/data/` JSON/TS data, `src/config/names.ts`)
+- [x] Write automated sprite normalization & packing script (`scripts/pack-sprites.py`): identical canvas, foot baseline alignment, scale match, chroma/halo cleanup, stray-fragment removal, JSON atlas output
+- [x] Generate **Rowan Hale** master reference image
+- [x] Generate Rowan's full field sprite set (`96x128`, 4 dirs: idle 4f, walk 6f, run 6f, interact)
+- [~] Generate Rowan's full battle sprite set (`256x256`): **done** `idle`, `ready`, `attack_chain` (8f), `cast`, `guard`, `hurt`, `low_health` — **pending quota reset (~5h):** `knocked_out`, `victory`, `special`/Resonance
+- [~] Generate Rowan's 6 dialogue portrait expressions (`256x256`): **done** `neutral` crop from master ref — **pending quota reset:** `happy`, `determined`, `worried`, `hurt`, `surprised`
+- [~] Generate **1 enemy** (`Mire Clapper`) master reference + battle animations: **done** master ref + `idle` (4f breathing) — **pending quota reset:** `attack`, `hurt`, `defeat`
+- [x] Build `/viewer` sprite viewer page (in-game, dark, light & alpha backgrounds, zoom, speed, pixel grid, anchor guide, onion skin, filmstrip)
+- [x] Inspect every animation in `/viewer` — fixed stray neighbor blade fragments in `attack_chain` #3/#4 and stage canvas fit
+- [x] Build 1 detailed dusk canal town corner (cobblestones, shop facade, flickering windows, swaying lanterns, canal water & rain ripples, chimney smoke, cat, distant Seventh Belfry, Low/Med/High presets, playable Rowan)
+- [x] Run in browser, fix console errors (removed external font request, added inline SVG favicon), verify framing & commit
+- [ ] **GATE:** User approves look & sprite quality before Step 3 begins (and remaining 4 sheets generated once image-gen quota resets)
 
 ---
 
