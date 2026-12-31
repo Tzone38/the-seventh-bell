@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../config/paths';
 import type { SpriteAtlasMeta } from '../game/types';
 
 export interface LoadedSpriteSheet {
@@ -7,12 +8,12 @@ export interface LoadedSpriteSheet {
 }
 
 export async function loadSpriteSheet(metaUrl: string): Promise<LoadedSpriteSheet> {
-  const res = await fetch(metaUrl);
+  const res = await fetch(assetUrl(metaUrl));
   if (!res.ok) throw new Error(`Failed to fetch sprite atlas: ${metaUrl}`);
   const meta = (await res.json()) as SpriteAtlasMeta;
 
   const loader = new THREE.TextureLoader();
-  const texture = await loader.loadAsync(meta.sheet);
+  const texture = await loader.loadAsync(assetUrl(meta.sheet));
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;

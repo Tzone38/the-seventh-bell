@@ -43,7 +43,7 @@ export async function mountBattleScreen(container: HTMLElement): Promise<void> {
           <button class="btn" id="btn-timing">Timed: ON</button>
           <button class="btn" id="btn-speed">1×</button>
           <button class="btn" id="btn-mute">Audio: ON</button>
-          <a href="/" class="btn">← Town</a>
+          <a href="#/" class="btn">← Town</a>
         </div>
       </div>
 
@@ -220,7 +220,7 @@ export async function mountBattleScreen(container: HTMLElement): Promise<void> {
         .map((s) => `<span class="status-pill">${NAMES.statuses[s.id]}</span>`)
         .join('');
       card.innerHTML = `
-        <img src="${a.portraitUrl}" alt="${a.name}" class="hero-portrait" />
+        <img src="./${a.portraitUrl.replace(/^\//, '')}" alt="${a.name}" class="hero-portrait" />
         <div class="hero-stats">
           <div class="hero-top">
             <span class="hero-name">${a.name}</span>
@@ -623,7 +623,7 @@ export async function mountBattleScreen(container: HTMLElement): Promise<void> {
           ${lvHtml}
           <div class="result-actions">
             <button class="btn btn-primary" id="btn-replay">Fight Again</button>
-            <a href="/" class="btn">Return to Town</a>
+            <a href="#/" class="btn">Return to Town</a>
           </div>
         </div>
       `;
@@ -634,7 +634,7 @@ export async function mountBattleScreen(container: HTMLElement): Promise<void> {
           <p>The Seventh Bell stayed quiet…</p>
           <div class="result-actions">
             <button class="btn btn-primary" id="btn-replay">Retry Battle</button>
-            <a href="/" class="btn">Return to Town</a>
+            <a href="#/" class="btn">Return to Town</a>
           </div>
         </div>
       `;

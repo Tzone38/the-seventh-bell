@@ -1,4 +1,5 @@
 import { NAMES } from '../config/names';
+import { assetUrl } from '../config/paths';
 import type { SpriteAtlasMeta } from '../game/types';
 
 interface AtlasOption {
@@ -20,6 +21,12 @@ const ATLAS_OPTIONS: AtlasOption[] = [
     label: `${NAMES.heroes.rowan.short} — Battle (256×256)`,
     metaUrl: '/assets/sprites/rowan/battle.json',
     note: 'KO, victory & Resonance pending image-gen quota',
+  },
+  {
+    id: 'tamsin_battle',
+    label: `${NAMES.heroes.tamsin.short} — Battle (stand-in)`,
+    metaUrl: '/assets/sprites/tamsin/battle.json',
+    note: 'HSV stand-in until unique lance sheets generate',
   },
   {
     id: 'mire_clapper_battle',
@@ -46,10 +53,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 async function loadAtlas(url: string): Promise<LoadedAtlas> {
-  const res = await fetch(url);
+  const res = await fetch(assetUrl(url));
   if (!res.ok) throw new Error(`Failed to load atlas metadata: ${url}`);
   const meta = (await res.json()) as SpriteAtlasMeta;
-  const image = await loadImage(meta.sheet);
+  const image = await loadImage(assetUrl(meta.sheet));
   return { meta, image };
 }
 
@@ -83,7 +90,8 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
           <span>QA Gate: check foot anchor, halos, flicker, outfit consistency &amp; loops</span>
         </div>
         <div style="display:flex; gap:8px;">
-          <a href="/" class="btn btn-primary">← Back to Town Art Test</a>
+          <a href="#/battle" class="btn">⚔ Battle</a>
+          <a href="#/" class="btn btn-primary">← Back to Town</a>
         </div>
       </header>
 
@@ -101,7 +109,7 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
         <div>
           <div class="viewer-section-title">${NAMES.heroes.rowan.short} Portrait</div>
           <div class="viewer-portrait-box">
-            <img src="/assets/sprites/rowan/portraits/neutral.png" alt="Rowan neutral portrait" />
+            <img src="./assets/sprites/rowan/portraits/neutral.png" alt="Rowan neutral portrait" />
             <div class="viewer-note">
               <strong>neutral</strong> (256×256)<br />
               5 other expressions pending image-gen quota

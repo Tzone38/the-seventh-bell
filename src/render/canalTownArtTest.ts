@@ -54,8 +54,8 @@ export async function mountCanalTownArtTest(container: HTMLElement): Promise<voi
           <span class="hud-fps" id="fps-readout">-- FPS</span>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
-          <a href="/battle" class="btn btn-primary">⚔ Play Battle Slice (/battle) →</a>
-          <a href="/viewer" class="btn">Sprite Viewer (/viewer)</a>
+          <a href="#/battle" class="btn btn-primary">⚔ Play Battle Slice →</a>
+          <a href="#/viewer" class="btn">Sprite Viewer</a>
         </div>
       </div>
 
@@ -79,7 +79,7 @@ export async function mountCanalTownArtTest(container: HTMLElement): Promise<voi
 
       <div class="hud-bottom-right">
         <div class="portrait-card">
-          <img src="/assets/sprites/rowan/portraits/neutral.png" alt="${NAMES.heroes.rowan.full}" />
+          <img src="./assets/sprites/rowan/portraits/neutral.png" alt="${NAMES.heroes.rowan.full}" />
           <div class="portrait-meta">
             <span class="portrait-name">${NAMES.heroes.rowan.full}</span>
             <span class="portrait-role">${NAMES.heroes.rowan.role}</span>
