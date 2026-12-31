@@ -1,5 +1,6 @@
 import './styles/main.css';
 import { mountCanalTownArtTest } from './render/canalTownArtTest';
+import { mountBattleScreen } from './ui/battleScreen';
 import { mountViewer } from './ui/viewer';
 
 const app = document.getElementById('app');
@@ -7,9 +8,12 @@ if (!app) {
   throw new Error('Missing #app root element');
 }
 
-const isViewerRoute = window.location.pathname.startsWith('/viewer');
-
-const boot = isViewerRoute ? mountViewer(app) : mountCanalTownArtTest(app);
+const path = window.location.pathname;
+const boot = path.startsWith('/viewer')
+  ? mountViewer(app)
+  : path.startsWith('/battle')
+    ? mountBattleScreen(app)
+    : mountCanalTownArtTest(app);
 
 boot.catch((err) => {
   console.error(err);

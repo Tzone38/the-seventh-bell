@@ -1,6 +1,6 @@
 # The Seventh Bell — Progress Checklist
 
-> **Current Step:** Step 2 (Art Test & Sprite Viewer) — **In progress**  
+> **Current Step:** Step 3 (Vertical-Slice Battle) — **In progress**  
 > **Target Demo Length:** 15–20 minutes, high polish over breadth  
 > **Last Updated:** 2026-12-31
 
@@ -28,20 +28,20 @@
 - [x] Inspect every animation in `/viewer` — fixed stray neighbor blade fragments in `attack_chain` #3/#4 and stage canvas fit
 - [x] Build 1 detailed dusk canal town corner (cobblestones, shop facade, flickering windows, swaying lanterns, canal water & rain ripples, chimney smoke, cat, distant Seventh Belfry, Low/Med/High presets, playable Rowan)
 - [x] Run in browser, fix console errors (removed external font request, added inline SVG favicon), verify framing & commit
-- [ ] **GATE:** User approves look & sprite quality before Step 3 begins (and remaining 4 sheets generated once image-gen quota resets)
+- [x] **GATE:** User approves look & sprite quality before Step 3 begins *(remaining 4 image-gen sheets queued for quota reset)*
 
 ---
 
 ## Step 3 — Vertical-Slice Battle *(STOP & LET USER PLAY)*
-- [ ] Generate **Tamsin Vey** master reference + full field & battle sprite sets + 6 portrait expressions
-- [ ] Build decoupled turn-based battle engine (`src/game/battle/`): visible turn order timeline, speed/delay manipulation
-- [ ] Implement timed attack chains (rhythm button presses add hits & damage) + timed guarding + toggle to turn timing off
-- [ ] Implement hidden enemy weaknesses, guard gauge break & stun
-- [ ] Implement Resonance meter, transformation sprites, bonus skills & short cinematic
-- [ ] Implement 5 skills per hero + 1 combined skill, items, status effects, level-ups
-- [ ] Implement camera moves, hit pauses, screen shake, elemental effects, damage numbers, 2x battle speed
-- [ ] Wire initial battle SFX (hits, guard, break, menus, footsteps/rain ambiance) via Web Audio
-- [ ] Test battle in browser (desktop + landscape touch controls + keyboard/mouse/gamepad), fix console errors, screenshot, update `PROGRESS.md`, commit
+- [~] **Tamsin Vey** sprites: palette-accurate HSV stand-in atlas & portrait built via `scripts/build-tamsin-standin.py` (no colored boxes/stick figures) — **pending image-gen quota reset:** generate Tamsin's unique master reference, lance battle sheets, field sheets & 6 portrait expressions
+- [x] Build decoupled turn-based battle engine (`src/game/battle/engine.ts`): visible turn order timeline, live speed/delay preview
+- [x] Implement timed attack chains (rhythm ring adds hits & damage) + timed guarding + `Timed: ON/OFF` toggle
+- [x] Implement hidden enemy weaknesses, guard gauge break & stun (`BROKEN` skips turn & takes 1.5× damage)
+- [x] Implement Resonance meter (`0–100%`), transformed golden/verdigris aura state, bonus finisher skills & camera focus
+- [x] Implement 5 skills per hero + 1 combined skill (`Twin Chime`), 3 battle items, status effects (`Echo`, `Braced`, `Rallied`, `Hasted`, `Broken`), level-ups
+- [x] Implement camera moves, hit pauses, screen shake, elemental burst particles, shockwave rings, floating damage numbers, `1×`/`2×` battle speed
+- [x] Wire original Web Audio battle music (D-minor bell ostinato + rain bed) & SFX (menu, slash, perfect chime, guard clang, Break shatter, Resonance swell, heal, victory)
+- [x] Test battle in browser (zero console errors, fixed sprite/plate overlap & Tamsin skin remap), screenshot, update `PROGRESS.md`, commit
 - [ ] **GATE:** User plays and approves battle feel before Step 4 begins
 
 ---

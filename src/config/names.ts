@@ -33,9 +33,40 @@ export const NAMES = {
   },
   enemies: {
     mireClapper: 'Mire Clapper',
+    mireClapperElite: 'Drowned Carillon',
     lanternMoth: 'Gloom-Moth',
     hushHound: 'Silenced Hound',
     boss: 'Vesper, The Unrung',
+  },
+  skills: {
+    // Rowan
+    ringingCut: 'Ringing Cut',
+    bellstep: 'Bellstep',
+    bronzeGuard: 'Bronze Guard',
+    tollOfIron: 'Toll of Iron',
+    resonanceMend: 'Resonance Mend',
+    rowanFinisher: 'Sovereign Peal',
+    // Tamsin
+    lanceThrust: 'Lance Thrust',
+    ashveilSweep: 'Ashveil Sweep',
+    pinningLunge: 'Pinning Lunge',
+    lanternFlare: 'Lantern Flare',
+    vanguardRally: 'Vanguard Rally',
+    tamsinFinisher: 'Ashen Break',
+    // Combined
+    twinChime: 'Twin Chime',
+  },
+  items: {
+    amberDraught: 'Amber Draught',
+    resinTonic: 'Resin Tonic',
+    tuningFork: 'Tuning Fork',
+  },
+  statuses: {
+    echo: 'Echo',
+    hasted: 'Hasted',
+    braced: 'Braced',
+    rallied: 'Rallied',
+    stunned: 'Broken',
   },
   concepts: {
     silence: 'The Hush',

@@ -53,7 +53,10 @@ export async function mountCanalTownArtTest(container: HTMLElement): Promise<voi
           <button class="btn active" data-gfx="high">High</button>
           <span class="hud-fps" id="fps-readout">-- FPS</span>
         </div>
-        <a href="/viewer" class="btn btn-primary">Open Sprite Viewer (/viewer) →</a>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+          <a href="/battle" class="btn btn-primary">⚔ Play Battle Slice (/battle) →</a>
+          <a href="/viewer" class="btn">Sprite Viewer (/viewer)</a>
+        </div>
       </div>
 
       <div class="hud-bottom-left">
