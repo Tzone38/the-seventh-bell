@@ -1,6 +1,7 @@
 import { soundEngine } from '../audio/soundEngine';
 import { NAMES } from '../config/names';
 import { ITEMS, getHeroSkills } from '../data/skills';
+import { loadSettings } from '../game/settings';
 import {
   advanceToNextActor,
   createInitialBattleState,
@@ -40,7 +41,9 @@ export async function mountBattleScreen(
   container: HTMLElement,
   options: BattleMountOptions = {},
 ): Promise<void> {
+  const savedSettings = loadSettings();
   const state: BattleState = createInitialBattleState(Boolean(options.firstStrikeBonus), Boolean(options.isBoss));
+  state.timingEnabled = savedSettings.timingEnabled;
 
   container.innerHTML = `
     <div class="battle-root">
@@ -116,13 +119,14 @@ export async function mountBattleScreen(
   let selectedTargetId: string | null = state.enemies[0]?.id ?? null;
   let hoveredDelay = 0;
 
+  btnTiming.textContent = `Timed: ${state.timingEnabled ? 'ON' : 'OFF'}`;
+  btnTiming.classList.toggle('active', state.timingEnabled);
   btnTiming.onclick = () => {
     state.timingEnabled = !state.timingEnabled;
     btnTiming.textContent = `Timed: ${state.timingEnabled ? 'ON' : 'OFF'}`;
     btnTiming.classList.toggle('active', state.timingEnabled);
     soundEngine.playMenuClick();
   };
-  btnTiming.classList.add('active');
 
   btnSpeed.onclick = () => {
     state.speedMultiplier = state.speedMultiplier === 1 ? 2 : 1;

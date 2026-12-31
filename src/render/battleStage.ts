@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { CombatantState, ElementType } from '../game/battle/types';
+import { loadSettings } from '../game/settings';
 import { SpriteBillboard, loadSpriteSheet } from './spriteBillboard';
 import { createCanalWallTexture, createCobblestoneTexture } from './textures';
 
@@ -43,6 +44,7 @@ export class BattleStage {
   private lastTs = performance.now();
   private hitPauseMs = 0;
   private shakeAmp = 0;
+  private readonly reduceShake = loadSettings().reduceShake;
   private camFocus = new THREE.Vector3(0, 1.55, 0);
   private camTargetPos = new THREE.Vector3(0.0, 3.55, 9.8);
   private disposed = false;
@@ -419,7 +421,7 @@ export class BattleStage {
       rig.offset.x = rig.side === 'enemy' ? 0.55 : -0.55;
     }
     this.hitPauseMs = Math.max(this.hitPauseMs, pauseMs);
-    this.shakeAmp = Math.max(this.shakeAmp, shake);
+    this.shakeAmp = Math.max(this.shakeAmp, shake * (this.reduceShake ? 0.18 : 1.0));
   }
 
   public spawnBurst(id: string, element: ElementType | 'resonance' | 'heal' | 'break'): void {

@@ -10,6 +10,7 @@ import { WorldScene } from '../render/worldScene';
 
 export interface WorldMountOptions {
   introCutscene?: DialogueLine[];
+  onIntroDone?: () => void;
   onEnterBattle: (firstStrike: boolean, enemyId: string, rewardCoins: number) => void;
   onEnterBoss: () => void;
 }
@@ -91,6 +92,18 @@ export async function mountWorldScreen(
         <span><span class="kbd">WASD</span> Move</span>
         <span><span class="kbd">Shift</span> Run</span>
         <span><span class="kbd">E</span> / <span class="kbd">Space</span> Interact</span>
+      </div>
+
+      <div class="touch-pad" aria-label="Touch directional controls">
+        <div></div>
+        <button class="touch-btn" data-dir="up">▲</button>
+        <div></div>
+        <button class="touch-btn" data-dir="left">◀</button>
+        <button class="touch-btn" data-dir="action" title="Interact">E</button>
+        <button class="touch-btn" data-dir="right">▶</button>
+        <div></div>
+        <button class="touch-btn" data-dir="down">▼</button>
+        <div></div>
       </div>
 
       <div class="hud-bottom-right">
@@ -522,12 +535,25 @@ export async function mountWorldScreen(
   };
   window.addEventListener('keydown', onDlgKey);
 
+  container.querySelectorAll('.touch-btn').forEach((btn) => {
+    const dir = (btn as HTMLElement).dataset.dir!;
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (dir === 'action') scene.triggerInteract();
+      else scene.setTouchDir(dir, true);
+    });
+    const clear = () => scene.setTouchDir(dir, false);
+    btn.addEventListener('pointerup', clear);
+    btn.addEventListener('pointerleave', clear);
+    btn.addEventListener('pointercancel', clear);
+  });
+
   updateHudMeta();
   scene.setPreset(settings.graphicsPreset);
   await scene.init();
 
   if (opts.introCutscene && opts.introCutscene.length > 0) {
-    openDialogue(opts.introCutscene);
+    openDialogue(opts.introCutscene, opts.onIntroDone);
   }
 
   window.addEventListener(

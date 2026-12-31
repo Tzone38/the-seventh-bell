@@ -80,18 +80,14 @@ function launchBattle(firstStrike: boolean, enemyId: string, rewardCoins: number
   }).catch(showBootError);
 }
 
-function launchWorld(introCutscene?: typeof OPENING_SCENE): void {
+function launchWorld(introCutscene?: typeof OPENING_SCENE, onIntroDone?: () => void): void {
   if (!app) return;
   mountWorldScreen(app, {
     introCutscene,
+    onIntroDone,
     onEnterBattle: (fs, id, coins) => launchBattle(fs, id, coins),
     onEnterBoss: () => {
-      mountWorldScreen(app, {
-        introCutscene: QUIET_MOMENT_SCENE,
-        onEnterBattle: (fs, id, coins) => launchBattle(fs, id, coins),
-        onEnterBoss: () => launchBossFlow(),
-      }).catch(showBootError);
-      window.setTimeout(() => launchBossFlow(), 100);
+      launchWorld(QUIET_MOMENT_SCENE, () => launchBossFlow());
     },
   }).catch(showBootError);
 }

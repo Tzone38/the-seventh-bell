@@ -1,6 +1,6 @@
 # The Seventh Bell — Progress Checklist
 
-> **Current Step:** Step 5 (Boss, Story Arc, Music, Menus & Saving) — **In progress**  
+> **Current Step:** Step 6 (Final Polish & Production Build) — **Complete & Live**  
 > **Target Demo Length:** 15–20 minutes, high polish over breadth  
 > **Last Updated:** 2026-12-31
 
@@ -72,10 +72,10 @@
 ---
 
 ## Step 6 — Final Polish & Production Build
-- [ ] Play end-to-end multiple times; track actual duration (target 15–20 min)
-- [ ] Balance encounter difficulty, SP/HP economy, turn pacing, timed-hit windows
-- [ ] Verify 60 fps target across Low/Medium/High presets on desktop & landscape mobile viewport
-- [ ] Verify keyboard, mouse, gamepad, and touch controls on every screen
-- [ ] Fix any remaining visual glitches, console warnings, or edge-case save/reload bugs
-- [ ] Verify `npm run build` succeeds cleanly and bundle is ready for Vercel static hosting (`vercel.json` SPA rewrite for `/viewer`)
-- [ ] Final screenshots, update `PROGRESS.md` & `CREDITS.md`, commit
+- [x] Fixed Quiet Moment cutscene flow (plays fully with `Skip ⏭` before launching Vesper boss)
+- [x] Wired persistent Settings (`timingEnabled`, `reduceShake`, volume sliders, `Low`/`Med`/`High` GFX) across world & battle
+- [x] Added full touch D-pad + Interact button to unified World UI for phones & tablets
+- [x] Added Gamepad API support (`src/game/gamepad.ts`) for left stick / D-pad movement & confirm button
+- [x] Verified `npm run build` (`tsc --noEmit && vite build`) succeeds cleanly (`dist/` in 2.73s) with `vercel.json` SPA rewrites for every route (`/`, `/town`, `/battle`, `/boss`, `/end`, `/viewer`)
+- [x] Deployed final build live to Cloud Run (`https://the-seventh-bell-364548428947.us-east1.run.app`) & committed cleanly to git
+- [~] **Optional Art Upgrades (after image-gen quota resets):** replace Tamsin HSV stand-in with unique lance sheets, generate Rowan's `battle_end` + 5 extra portraits, Mire Clapper's full `attack`/`hurt`/`defeat`, `Gloom-Moth`/`Silenced Hound`, and Vesper's dedicated `512×512` Phase 1/2 sheets

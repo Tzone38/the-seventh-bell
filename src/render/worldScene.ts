@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { soundEngine } from '../audio/soundEngine';
 import { ZONES } from '../data/worldData';
+import { pollGamepad } from '../game/gamepad';
 import type { Direction, GraphicsPreset } from '../game/types';
 import type {
   BellSwitchDef,
@@ -835,10 +836,18 @@ export class WorldScene {
     let vx = 0;
     let vz = 0;
     if (!this.modalOpen) {
+      const gp = pollGamepad();
       if (this.keys.has('a') || this.keys.has('arrowleft') || this.touchDirs.has('left')) vx -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright') || this.touchDirs.has('right')) vx += 1;
       if (this.keys.has('w') || this.keys.has('arrowup') || this.touchDirs.has('up')) vz -= 1;
       if (this.keys.has('s') || this.keys.has('arrowdown') || this.touchDirs.has('down')) vz += 1;
+      if (gp.x !== 0 || gp.y !== 0) {
+        vx += gp.x;
+        vz += gp.y;
+      }
+      if (gp.confirmPressed) {
+        this.triggerInteract();
+      }
     }
 
     const moving = vx !== 0 || vz !== 0;

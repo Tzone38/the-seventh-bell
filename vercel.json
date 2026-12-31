@@ -2,6 +2,9 @@
   "rewrites": [
     { "source": "/viewer", "destination": "/index.html" },
     { "source": "/battle", "destination": "/index.html" },
+    { "source": "/boss", "destination": "/index.html" },
+    { "source": "/town", "destination": "/index.html" },
+    { "source": "/end", "destination": "/index.html" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }
