@@ -1,0 +1,14 @@
+.git/
+.github/
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+assets_raw/
+node_modules/
+scripts/
+src/
+*.map
+*.d.ts
+*.tsbuildinfo
