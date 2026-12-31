@@ -31,6 +31,22 @@ export const NAMES = {
     interiorShop: "Harrow's Brass & Sundries",
     interiorInn: 'The Quiet Oar',
   },
+  npcs: {
+    harrow: 'Old Harrow',
+    maren: 'Maren the Ferrywoman',
+    tobias: 'Tobias Finch',
+    brenna: 'Brenna Quill',
+    edric: 'Watchman Edric',
+    nora: 'Little Nora',
+    gideon: 'Father Gideon',
+    sela: 'Sela the Netmaker',
+    osric: 'Osric the Lamplighter',
+    innkeeper: 'Pip at the Bar',
+  },
+  quests: {
+    missingClapper: 'The Missing Clapper',
+    clapperItem: 'Silver-Tongued Clapper',
+  },
   enemies: {
     mireClapper: 'Mire Clapper',
     mireClapperElite: 'Drowned Carillon',

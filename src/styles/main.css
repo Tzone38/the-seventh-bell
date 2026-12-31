@@ -1226,3 +1226,110 @@ body,
     height: 36px;
   }
 }
+
+/* ===== STEP 4 WORLD EXPLORATION UI ===== */
+.quest-pill {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #ffe89c;
+  background: rgba(179, 147, 86, 0.16);
+  border: 1px solid rgba(179, 147, 86, 0.42);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+
+.coin-readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #f4c86a;
+  padding: 0 8px;
+}
+
+.tutorial-toast {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(14, 18, 28, 0.92);
+  border: 1px solid rgba(124, 224, 195, 0.55);
+  border-radius: 9px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: #c8f5e8;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  z-index: 20;
+  max-width: min(460px, 85vw);
+  text-align: center;
+}
+
+.interact-prompt {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  appearance: none;
+  background: rgba(18, 22, 34, 0.92);
+  border: 1px solid var(--brass-bright);
+  border-radius: 8px;
+  padding: 7px 16px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--brass-bright);
+  cursor: pointer;
+  z-index: 18;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.dialogue-box {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, 92vw);
+  background: rgba(14, 18, 28, 0.96);
+  border: 1px solid var(--brass);
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  z-index: 35;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+
+.dialogue-portrait {
+  width: 78px;
+  height: 78px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  border: 1px solid rgba(179, 147, 86, 0.55);
+  background: #101420;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.dialogue-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.dialogue-speaker {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--brass-bright);
+  margin-bottom: 4px;
+  letter-spacing: 0.04em;
+}
+
+.dialogue-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+
+.dialogue-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}

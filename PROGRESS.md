@@ -1,6 +1,6 @@
 # The Seventh Bell — Progress Checklist
 
-> **Current Step:** Step 3 (Vertical-Slice Battle) — **In progress**  
+> **Current Step:** Step 4 (World: Town, Forest & Dungeon) — **In progress**  
 > **Target Demo Length:** 15–20 minutes, high polish over breadth  
 > **Last Updated:** 2026-12-31
 
@@ -42,7 +42,7 @@
 - [x] Implement camera moves, hit pauses, screen shake, elemental burst particles, shockwave rings, floating damage numbers, `1×`/`2×` battle speed
 - [x] Wire original Web Audio battle music (D-minor bell ostinato + rain bed) & SFX (menu, slash, perfect chime, guard clang, Break shatter, Resonance swell, heal, victory)
 - [x] Test battle in browser (zero console errors, fixed sprite/plate overlap & Tamsin skin remap), screenshot, update `PROGRESS.md`, commit
-- [ ] **GATE:** User plays and approves battle feel before Step 4 begins
+- [x] **GATE:** User plays and approves battle feel before Step 4 begins *(live on Cloud Run; mobile polish deferred to Step 6)*
 
 ---
 

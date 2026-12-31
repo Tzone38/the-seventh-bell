@@ -30,8 +30,16 @@ const ELEMENT_COLOR: Record<ElementType, string> = {
   fire: '#ff8a4c',
 };
 
-export async function mountBattleScreen(container: HTMLElement): Promise<void> {
-  const state: BattleState = createInitialBattleState(false);
+export interface BattleMountOptions {
+  firstStrikeBonus?: boolean;
+  onExit?: (victory: boolean) => void;
+}
+
+export async function mountBattleScreen(
+  container: HTMLElement,
+  options: BattleMountOptions = {},
+): Promise<void> {
+  const state: BattleState = createInitialBattleState(Boolean(options.firstStrikeBonus));
 
   container.innerHTML = `
     <div class="battle-root">
@@ -643,8 +651,21 @@ export async function mountBattleScreen(container: HTMLElement): Promise<void> {
     resultOverlayEl.querySelector('#btn-replay')?.addEventListener('click', () => {
       stage.dispose();
       soundEngine.stopMusic();
-      void mountBattleScreen(container);
+      void mountBattleScreen(container, options);
     });
+
+    if (options.onExit) {
+      const returnLink = resultOverlayEl.querySelector('a[href="#/"]');
+      if (returnLink) {
+        returnLink.textContent = state.phase === 'victory' ? 'Continue Exploring' : 'Retreat to Town';
+        returnLink.addEventListener('click', (e) => {
+          e.preventDefault();
+          stage.dispose();
+          soundEngine.stopMusic();
+          options.onExit!(state.phase === 'victory');
+        });
+      }
+    }
   }
 
   // Keep enemy nameplates anchored smoothly while camera breathes

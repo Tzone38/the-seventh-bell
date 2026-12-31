@@ -143,6 +143,12 @@ class SoundEngine {
     });
   }
 
+  public playBellNote(freqHz: number, duration = 1.25): void {
+    this.unlock();
+    if (!this.ctx || !this.sfxGain) return;
+    this.playBellHarmonic(freqHz, 0.34, duration, this.sfxGain);
+  }
+
   public playMenuClick(): void {
     this.unlock();
     if (!this.ctx || !this.sfxGain) return;
