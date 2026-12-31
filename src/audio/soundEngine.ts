@@ -1,15 +1,23 @@
 /**
  * Original procedural Web Audio music & SFX engine for The Seventh Bell.
+ * Supports 7 distinct themes with smooth transitions and separate Music/SFX volume sliders.
  * Zero external audio files, zero API keys.
  */
+export type MusicTheme = 'none' | 'title' | 'town' | 'forest' | 'dungeon' | 'battle' | 'boss' | 'dawn';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private muted = false;
+  private masterVol = 0.78;
+  private musicVol = 0.36;
+  private sfxVol = 0.62;
   private musicTimer: number | null = null;
   private rainNode: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
+  private currentTheme: MusicTheme = 'none';
   private step = 0;
 
   public unlock(): void {
@@ -18,15 +26,15 @@ class SoundEngine {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.72;
+      this.masterGain.gain.value = this.muted ? 0 : this.masterVol;
       this.masterGain.connect(this.ctx.destination);
 
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.28;
+      this.musicGain.gain.value = this.musicVol;
       this.musicGain.connect(this.masterGain);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = 0.55;
+      this.sfxGain.gain.value = this.sfxVol;
       this.sfxGain.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
@@ -34,10 +42,26 @@ class SoundEngine {
     }
   }
 
+  public setVolumes(master: number, music: number, sfx: number): void {
+    this.masterVol = Math.max(0, Math.min(1, master));
+    this.musicVol = Math.max(0, Math.min(1, music));
+    this.sfxVol = Math.max(0, Math.min(1, sfx));
+    if (!this.ctx) return;
+    if (this.masterGain && !this.muted) {
+      this.masterGain.gain.setTargetAtTime(this.masterVol, this.ctx.currentTime, 0.04);
+    }
+    if (this.musicGain) {
+      this.musicGain.gain.setTargetAtTime(this.musicVol, this.ctx.currentTime, 0.05);
+    }
+    if (this.sfxGain) {
+      this.sfxGain.gain.setTargetAtTime(this.sfxVol, this.ctx.currentTime, 0.04);
+    }
+  }
+
   public setMuted(m: boolean): void {
     this.muted = m;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.72, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(m ? 0 : this.masterVol, this.ctx.currentTime, 0.04);
     }
   }
 
@@ -45,67 +69,133 @@ class SoundEngine {
     return this.muted;
   }
 
-  public startBattleMusic(): void {
-    this.unlock();
-    if (!this.ctx || !this.musicGain || this.musicTimer !== null) return;
+  public getTheme(): MusicTheme {
+    return this.currentTheme;
+  }
 
-    // Gentle filtered rain bed
+  public playTheme(theme: MusicTheme): void {
+    if (theme === this.currentTheme && this.musicTimer !== null) return;
+    this.stopMusic();
+    this.currentTheme = theme;
+    if (theme === 'none') return;
+
+    this.unlock();
+    if (!this.ctx || !this.musicGain) return;
+
+    const wantsRain = theme === 'title' || theme === 'town' || theme === 'battle';
+    if (wantsRain) this.startRainBed();
+
+    // Theme palettes (original modal motifs)
+    const configs: Record<Exclude<MusicTheme, 'none'>, { tempo: number; bass: number[]; lead: number[]; wave: OscillatorType; bellVol: number }> = {
+      title: {
+        tempo: 680,
+        bass: [73.42, 65.41, 55.0, 65.41],
+        lead: [293.66, 349.23, 440.0, 523.25, 440.0, 329.63],
+        wave: 'triangle',
+        bellVol: 0.14,
+      },
+      town: {
+        tempo: 620,
+        bass: [98.0, 87.31, 82.41, 73.42],
+        lead: [293.66, 329.63, 392.0, 440.0, 392.0, 329.63],
+        wave: 'triangle',
+        bellVol: 0.11,
+      },
+      forest: {
+        tempo: 740,
+        bass: [65.41, 61.74, 58.27, 65.41],
+        lead: [329.63, 392.0, 493.88, 392.0, 293.66],
+        wave: 'sine',
+        bellVol: 0.1,
+      },
+      dungeon: {
+        tempo: 820,
+        bass: [55.0, 55.0, 51.91, 49.0],
+        lead: [220.0, 261.63, 311.13, 261.63],
+        wave: 'sine',
+        bellVol: 0.12,
+      },
+      battle: {
+        tempo: 340,
+        bass: [73.42, 73.42, 87.31, 82.41, 65.41, 65.41, 82.41, 73.42],
+        lead: [293.66, 349.23, 440.0, 392.0, 329.63, 293.66, 440.0, 523.25],
+        wave: 'sawtooth',
+        bellVol: 0.09,
+      },
+      boss: {
+        tempo: 255,
+        bass: [65.41, 65.41, 77.78, 65.41, 98.0, 87.31, 77.78, 69.3],
+        lead: [261.63, 311.13, 392.0, 523.25, 466.16, 392.0, 349.23, 311.13],
+        wave: 'sawtooth',
+        bellVol: 0.11,
+      },
+      dawn: {
+        tempo: 640,
+        bass: [130.81, 146.83, 164.81, 196.0],
+        lead: [392.0, 440.0, 523.25, 659.25, 587.33, 523.25],
+        wave: 'triangle',
+        bellVol: 0.15,
+      },
+    };
+
+    const cfg = configs[theme];
+    this.step = 0;
+    this.musicTimer = window.setInterval(() => {
+      if (!this.ctx || !this.musicGain || this.muted) return;
+      const now = this.ctx.currentTime;
+      const bFreq = cfg.bass[this.step % cfg.bass.length];
+
+      const bOsc = this.ctx.createOscillator();
+      bOsc.type = cfg.wave;
+      bOsc.frequency.setValueAtTime(bFreq, now);
+      const bFilt = this.ctx.createBiquadFilter();
+      bFilt.type = 'lowpass';
+      bFilt.frequency.setValueAtTime(theme === 'boss' ? 460 : 320, now);
+      bFilt.frequency.exponentialRampToValueAtTime(120, now + cfg.tempo * 0.00095);
+      const bGain = this.ctx.createGain();
+      bGain.gain.setValueAtTime(0.0008, now);
+      bGain.gain.linearRampToValueAtTime(theme === 'boss' || theme === 'battle' ? 0.24 : 0.16, now + 0.025);
+      bGain.gain.exponentialRampToValueAtTime(0.0008, now + cfg.tempo * 0.00105);
+      bOsc.connect(bFilt);
+      bFilt.connect(bGain);
+      bGain.connect(this.musicGain);
+      bOsc.start(now);
+      bOsc.stop(now + cfg.tempo * 0.0011 + 0.05);
+
+      if (this.step % 2 === 0 || theme === 'boss' || theme === 'dawn') {
+        const note = cfg.lead[(this.step * 2) % cfg.lead.length];
+        this.playBellHarmonic(note, cfg.bellVol, theme === 'dawn' ? 1.1 : 0.65, this.musicGain);
+      }
+
+      this.step++;
+    }, cfg.tempo);
+  }
+
+  public startBattleMusic(): void {
+    this.playTheme('battle');
+  }
+
+  private startRainBed(): void {
+    if (!this.ctx || !this.musicGain) return;
     const bufSize = this.ctx.sampleRate * 2;
     const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.28;
-    }
+    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * 0.24;
     const rain = this.ctx.createBufferSource();
     rain.buffer = buffer;
     rain.loop = true;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = 1100;
-    filter.Q.value = 0.5;
+    filter.Q.value = 0.55;
     const rGain = this.ctx.createGain();
-    rGain.gain.value = 0.09;
+    rGain.gain.value = 0.085;
     rain.connect(filter);
     filter.connect(rGain);
     rGain.connect(this.musicGain);
     rain.start();
     this.rainNode = rain;
-
-    // Original minor-mode dusk battle ostinato (D minor / Dorian bell pulse)
-    const bassNotes = [73.42, 73.42, 87.31, 82.41, 65.41, 65.41, 82.41, 73.42];
-    const bellNotes = [293.66, 349.23, 440.0, 392.0, 329.63, 293.66, 440.0, 523.25];
-
-    this.step = 0;
-    this.musicTimer = window.setInterval(() => {
-      if (!this.ctx || !this.musicGain || this.muted) return;
-      const now = this.ctx.currentTime;
-      const i = this.step % 8;
-
-      // Muted brass-like bass pulse
-      const bOsc = this.ctx.createOscillator();
-      bOsc.type = 'sawtooth';
-      bOsc.frequency.setValueAtTime(bassNotes[i], now);
-      const bFilt = this.ctx.createBiquadFilter();
-      bFilt.type = 'lowpass';
-      bFilt.frequency.setValueAtTime(360, now);
-      bFilt.frequency.exponentialRampToValueAtTime(140, now + 0.34);
-      const bGain = this.ctx.createGain();
-      bGain.gain.setValueAtTime(0.001, now);
-      bGain.gain.linearRampToValueAtTime(0.24, now + 0.02);
-      bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-      bOsc.connect(bFilt);
-      bFilt.connect(bGain);
-      bGain.connect(this.musicGain);
-      bOsc.start(now);
-      bOsc.stop(now + 0.42);
-
-      // Haunting bronze bell arpeggio every beat
-      if (this.step % 2 === 0 || i === 7) {
-        this.playBellHarmonic(bellNotes[(this.step * 3) % bellNotes.length], 0.08, 0.55, this.musicGain);
-      }
-
-      this.step++;
-    }, 340);
+    this.rainGain = rGain;
   }
 
   public stopMusic(): void {
@@ -117,10 +207,12 @@ class SoundEngine {
       try {
         this.rainNode.stop();
       } catch {
-        // ignore if already stopped
+        // ignore
       }
       this.rainNode = null;
+      this.rainGain = null;
     }
+    this.currentTheme = 'none';
   }
 
   private playBellHarmonic(freq: number, volume: number, duration: number, target: AudioNode): void {
@@ -134,7 +226,7 @@ class SoundEngine {
       const g = this.ctx!.createGain();
       const v = volume / (idx + 1);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(v, now + 0.01);
+      g.gain.linearRampToValueAtTime(v, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, now + duration / (idx * 0.6 + 1));
       osc.connect(g);
       g.connect(target);
@@ -170,7 +262,6 @@ class SoundEngine {
     this.unlock();
     if (!this.ctx || !this.sfxGain) return;
     const now = this.ctx.currentTime;
-    // White noise burst + downward pitch
     const len = Math.floor(this.ctx.sampleRate * 0.14);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = buf.getChannelData(0);
@@ -214,8 +305,7 @@ class SoundEngine {
   public playResonanceAwaken(): void {
     this.unlock();
     if (!this.ctx || !this.sfxGain) return;
-    const notes = [293.66, 440.0, 587.33, 880.0];
-    notes.forEach((n, idx) => {
+    [293.66, 440.0, 587.33, 880.0].forEach((n, idx) => {
       window.setTimeout(() => {
         if (this.sfxGain) this.playBellHarmonic(n, 0.2, 0.9, this.sfxGain);
       }, idx * 80);
@@ -235,12 +325,15 @@ class SoundEngine {
     this.unlock();
     if (!this.ctx || !this.sfxGain) return;
     this.stopMusic();
-    const fanfare = [293.66, 369.99, 440.0, 587.33];
-    fanfare.forEach((n, idx) => {
+    [293.66, 369.99, 440.0, 587.33].forEach((n, idx) => {
       window.setTimeout(() => {
         if (this.sfxGain) this.playBellHarmonic(n, 0.22, 0.85, this.sfxGain);
       }, idx * 140);
     });
+  }
+
+  public getRainGain(): GainNode | null {
+    return this.rainGain;
   }
 }
 

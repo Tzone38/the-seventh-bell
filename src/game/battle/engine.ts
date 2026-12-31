@@ -14,22 +14,22 @@ import type {
 
 const TURN_THRESHOLD = 100;
 
-export function createInitialBattleState(firstStrikeBonus = false): BattleState {
+export function createInitialBattleState(firstStrikeBonus = false, isBoss = false): BattleState {
   const rowan: CombatantState = {
     id: 'rowan',
     templateId: 'rowan',
     name: NAMES.heroes.rowan.full,
     side: 'ally',
-    level: 1,
+    level: isBoss ? 3 : 1,
     xp: 0,
-    maxHp: 240,
-    hp: 240,
-    maxSp: 65,
-    sp: 65,
-    atk: 34,
-    def: 16,
+    maxHp: isBoss ? 310 : 240,
+    hp: isBoss ? 310 : 240,
+    maxSp: isBoss ? 85 : 65,
+    sp: isBoss ? 85 : 65,
+    atk: isBoss ? 46 : 34,
+    def: isBoss ? 20 : 16,
     speed: 18,
-    resonance: 40, // start partially charged so player can experience Resonance in this slice
+    resonance: isBoss ? 60 : 40,
     resonanceTurns: 0,
     transformed: false,
     guardMax: 0,
@@ -50,16 +50,16 @@ export function createInitialBattleState(firstStrikeBonus = false): BattleState 
     templateId: 'tamsin',
     name: NAMES.heroes.tamsin.full,
     side: 'ally',
-    level: 1,
+    level: isBoss ? 3 : 1,
     xp: 0,
-    maxHp: 215,
-    hp: 215,
-    maxSp: 70,
-    sp: 70,
-    atk: 38,
-    def: 14,
+    maxHp: isBoss ? 280 : 215,
+    hp: isBoss ? 280 : 215,
+    maxSp: isBoss ? 90 : 70,
+    sp: isBoss ? 90 : 70,
+    atk: isBoss ? 50 : 38,
+    def: isBoss ? 18 : 14,
     speed: 21,
-    resonance: 35,
+    resonance: isBoss ? 55 : 35,
     resonanceTurns: 0,
     transformed: false,
     guardMax: 0,
@@ -75,86 +75,125 @@ export function createInitialBattleState(firstStrikeBonus = false): BattleState 
     scale: 1.0,
   };
 
-  const mire1: CombatantState = {
-    id: 'enemy_mire_1',
-    templateId: 'mire_clapper',
-    name: NAMES.enemies.mireClapper,
-    side: 'enemy',
-    level: 1,
-    xp: 0,
-    maxHp: 210,
-    hp: 210,
-    maxSp: 0,
-    sp: 0,
-    atk: 30,
-    def: 10,
-    speed: 13,
-    resonance: 0,
-    resonanceTurns: 0,
-    transformed: false,
-    guardMax: 3,
-    guard: 3,
-    broken: false,
-    weaknesses: ['bell', 'fire'],
-    revealedWeaknesses: [],
-    timelinePos: firstStrikeBonus ? 78 : 54,
-    statuses: [],
-    alive: true,
-    portraitUrl: '/assets/sprites/mire_clapper/battle.png',
-    atlasUrl: '/assets/sprites/mire_clapper/battle.json',
-    scale: 1.0,
-  };
-
-  const mire2: CombatantState = {
-    id: 'enemy_mire_2',
-    templateId: 'mire_clapper_elite',
-    name: NAMES.enemies.mireClapperElite,
-    side: 'enemy',
-    level: 2,
-    xp: 0,
-    maxHp: 265,
-    hp: 265,
-    maxSp: 0,
-    sp: 0,
-    atk: 34,
-    def: 12,
-    speed: 11,
-    resonance: 0,
-    resonanceTurns: 0,
-    transformed: false,
-    guardMax: 4,
-    guard: 4,
-    broken: false,
-    weaknesses: ['pierce', 'bell'],
-    revealedWeaknesses: [],
-    timelinePos: firstStrikeBonus ? 96 : 68,
-    statuses: [],
-    alive: true,
-    portraitUrl: '/assets/sprites/mire_clapper/battle.png',
-    atlasUrl: '/assets/sprites/mire_clapper/battle.json',
-    scale: 1.12,
-    tintHex: '#a6b9e0',
-  };
+  const enemies: CombatantState[] = isBoss
+    ? [
+        {
+          id: 'boss_vesper',
+          templateId: 'boss_vesper',
+          name: NAMES.enemies.boss,
+          side: 'enemy',
+          level: 5,
+          xp: 0,
+          maxHp: 920,
+          hp: 920,
+          maxSp: 0,
+          sp: 0,
+          atk: 42,
+          def: 15,
+          speed: 14,
+          resonance: 0,
+          resonanceTurns: 0,
+          transformed: false,
+          guardMax: 4,
+          guard: 4,
+          broken: false,
+          weaknesses: ['bell', 'pierce'],
+          revealedWeaknesses: [],
+          timelinePos: 62,
+          statuses: [],
+          alive: true,
+          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
+          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+          scale: 1.56,
+          tintHex: '#b8c4e0',
+          isBoss: true,
+          bossPhase: 1,
+          chargingTelegraph: false,
+        },
+      ]
+    : [
+        {
+          id: 'enemy_mire_1',
+          templateId: 'mire_clapper',
+          name: NAMES.enemies.mireClapper,
+          side: 'enemy',
+          level: 1,
+          xp: 0,
+          maxHp: 210,
+          hp: 210,
+          maxSp: 0,
+          sp: 0,
+          atk: 30,
+          def: 10,
+          speed: 13,
+          resonance: 0,
+          resonanceTurns: 0,
+          transformed: false,
+          guardMax: 3,
+          guard: 3,
+          broken: false,
+          weaknesses: ['bell', 'fire'],
+          revealedWeaknesses: [],
+          timelinePos: firstStrikeBonus ? 78 : 54,
+          statuses: [],
+          alive: true,
+          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
+          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+          scale: 1.0,
+        },
+        {
+          id: 'enemy_mire_2',
+          templateId: 'mire_clapper_elite',
+          name: NAMES.enemies.mireClapperElite,
+          side: 'enemy',
+          level: 2,
+          xp: 0,
+          maxHp: 265,
+          hp: 265,
+          maxSp: 0,
+          sp: 0,
+          atk: 34,
+          def: 12,
+          speed: 11,
+          resonance: 0,
+          resonanceTurns: 0,
+          transformed: false,
+          guardMax: 4,
+          guard: 4,
+          broken: false,
+          weaknesses: ['pierce', 'bell'],
+          revealedWeaknesses: [],
+          timelinePos: firstStrikeBonus ? 96 : 68,
+          statuses: [],
+          alive: true,
+          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
+          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+          scale: 1.12,
+          tintHex: '#a6b9e0',
+        },
+      ];
 
   const inventory: Record<string, number> = {};
   for (const item of Object.values(ITEMS)) {
-    inventory[item.id] = item.initialCount;
+    inventory[item.id] = isBoss ? item.initialCount + 2 : item.initialCount;
   }
 
   const state: BattleState = {
     phase: 'command',
     turnNumber: 1,
     allies: [rowan, tamsin],
-    enemies: [mire1, mire2],
+    enemies,
     activeActorId: null,
     inventory,
     log: [
       {
         id: 1,
-        text: firstStrikeBonus
-          ? `Pre-emptive strike! ${rowan.name} & ${tamsin.name} seize the first turn.`
-          : `The Hush thickens over ${NAMES.places.town}. Two bell-constructs bar the quay!`,
-        tone: firstStrikeBonus ? 'good' : 'neutral',
+        text: isBoss
+          ? `${NAMES.enemies.boss} descends from the cracked spire! Watch for its Silence charge.`
+          : firstStrikeBonus
+            ? `Pre-emptive strike! ${rowan.name} & ${tamsin.name} seize the first turn.`
+            : `The Hush thickens over ${NAMES.places.town}. Two bell-constructs bar the quay!`,
+        tone: isBoss ? 'warn' : firstStrikeBonus ? 'good' : 'neutral',
       },
     ],
     nextLogId: 2,
@@ -427,6 +466,8 @@ export function executeSkill(
   const atkBuff = hasStatus(actor, 'rallied') ? 1.3 : 1.0;
   const resBuff = actor.transformed ? 1.35 : 1.0;
   const twinBonus = skill.isCombined ? 1.25 : 1.0;
+  let phaseChanged = false;
+  let interrupted = false;
 
   for (const t of targets) {
     const isWeak = t.weaknesses.includes(skill.element);
@@ -450,17 +491,44 @@ export function executeSkill(
       grade: timingGrades[timingGrades.length - 1],
     });
 
-    // Guard Break check on weakness or heavy break skill
-    const breakDelta = (isWeak ? skill.breakPower : 0) + (skill.breakPower >= 2 ? 1 : 0);
+    // Discoverable Boss Trick: Bell or Fire interrupts Vesper's GREAT HUSH charge!
+    let extraBreak = 0;
+    if (t.isBoss && t.chargingTelegraph && (skill.element === 'bell' || skill.element === 'fire')) {
+      t.chargingTelegraph = false;
+      interrupted = true;
+      extraBreak = 2;
+      events.push({ targetId: t.id, amount: 0, kind: 'break', label: 'INTERRUPTED!' });
+      pushLog(state, `${actor.name}'s ${skill.name} shatters ${t.name}'s Silence charge!`, 'break');
+    }
+
+    // Guard Break check on weakness, heavy break skill, or interrupt
+    const breakDelta = (isWeak ? skill.breakPower : 0) + (skill.breakPower >= 2 ? 1 : 0) + extraBreak;
     if (t.alive && !t.broken && breakDelta > 0) {
       t.guard = Math.max(0, t.guard - breakDelta);
       if (t.guard === 0) {
         t.broken = true;
+        t.chargingTelegraph = false;
         t.timelinePos += 62;
         didBreak = true;
         gainResonance(actor, 18);
         events.push({ targetId: t.id, amount: 0, kind: 'break', label: 'BREAK!' });
       }
+    }
+
+    // Boss Phase 2 Transformation at <= 50% HP
+    if (t.isBoss && t.bossPhase === 1 && t.hp > 0 && t.hp <= t.maxHp * 0.5) {
+      t.bossPhase = 2;
+      t.atk += 12;
+      t.speed += 3;
+      t.guardMax = 5;
+      t.guard = 5;
+      t.broken = false;
+      t.weaknesses = ['bell', 'fire'];
+      t.revealedWeaknesses = [];
+      t.tintHex = '#f08070';
+      phaseChanged = true;
+      events.push({ targetId: t.id, amount: 0, kind: 'status', label: 'PHASE II!' });
+      pushLog(state, `⚠ ${t.name} fractures into Phase II — Embers bleed through the bronze!`, 'break');
     }
 
     if (skill.delayEnemy && t.alive) {
@@ -506,6 +574,8 @@ export function executeSkill(
     isCombined: Boolean(skill.isCombined),
     victory,
     defeat: false,
+    phaseChanged,
+    interrupted,
   };
 }
 
@@ -595,6 +665,67 @@ export function executeEnemyTurn(
 
   const livingAllies = state.allies.filter((a) => a.alive);
   if (livingAllies.length === 0) return null;
+
+  // Boss Telegraph Logic: every few turns Vesper charges GREAT HUSH (can be interrupted by Bell/Fire!)
+  if (enemy.isBoss && enemy.chargingTelegraph) {
+    enemy.chargingTelegraph = false;
+    const events: DamageEvent[] = [];
+    for (const target of livingAllies) {
+      const bracedMult = hasStatus(target, 'braced') ? 0.65 : 1.0;
+      const timedGuardMult = guardGrade === 'perfect' ? 0.35 : guardGrade === 'good' ? 0.6 : 1.0;
+      const raw = (enemy.atk * 1.48 - target.def * 0.45) * bracedMult * timedGuardMult;
+      const dmg = Math.max(10, Math.round(raw));
+      target.hp = Math.max(0, target.hp - dmg);
+      if (target.hp <= 0) {
+        target.alive = false;
+        target.hp = 0;
+      }
+      events.push({ targetId: target.id, amount: dmg, kind: 'damage', label: 'GREAT HUSH!', grade: guardGrade });
+    }
+    const logText = `${enemy.name} unleashes GREAT HUSH across the belfry!`;
+    pushLog(state, logText, 'warn');
+    enemy.timelinePos += TURN_THRESHOLD * (18 / effectiveSpeed(enemy));
+    state.turnNumber++;
+    const defeat = state.allies.every((a) => !a.alive);
+    if (defeat) {
+      state.phase = 'defeat';
+      state.activeActorId = null;
+    }
+    return {
+      actorId: enemy.id,
+      actionName: 'GREAT HUSH',
+      element: 'bell',
+      events,
+      logText,
+      tone: 'warn',
+      didBreak: false,
+      didResonance: false,
+      isCombined: false,
+      victory: false,
+      defeat,
+    };
+  }
+
+  if (enemy.isBoss && !enemy.broken && state.turnNumber % 3 === 0) {
+    enemy.chargingTelegraph = true;
+    const logText = `⚠ ${enemy.name} gathers the Silence! Hit with Bell or Fire to INTERRUPT!`;
+    pushLog(state, logText, 'warn');
+    enemy.timelinePos += TURN_THRESHOLD * (16 / effectiveSpeed(enemy));
+    state.turnNumber++;
+    return {
+      actorId: enemy.id,
+      actionName: '⚠ Charging GREAT HUSH (Bell/Fire interrupts!)',
+      element: 'bell',
+      events: [{ targetId: enemy.id, amount: 0, kind: 'status', label: 'CHARGING!' }],
+      logText,
+      tone: 'warn',
+      didBreak: false,
+      didResonance: false,
+      isCombined: false,
+      victory: false,
+      defeat: false,
+    };
+  }
 
   const isHeavy = state.turnNumber % 3 === 0;
   const target = livingAllies[Math.floor(Math.random() * livingAllies.length)];

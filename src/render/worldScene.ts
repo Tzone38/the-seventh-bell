@@ -262,21 +262,22 @@ export class WorldScene {
     this.npcGroups = [];
     this.summitGlow = null;
 
-    this.scene.background = new THREE.Color(def.bgColor);
-    this.scene.fog = new THREE.FogExp2(def.fogColor, def.fogDensity);
+    const isDawnTown = zoneId === 'town' && this.state.bossDefeated;
+    this.scene.background = new THREE.Color(isDawnTown ? '#6b6d82' : def.bgColor);
+    this.scene.fog = new THREE.FogExp2(isDawnTown ? '#b58870' : def.fogColor, isDawnTown ? 0.022 : def.fogDensity);
 
     // Shared zone lighting
     const isInterior = def.weather === 'interior';
     const hemi = new THREE.HemisphereLight(
-      isInterior ? '#c4a478' : def.weather === 'forest_night' ? '#4d737a' : '#6882ad',
-      '#241e26',
-      isInterior ? 1.15 : 0.92,
+      isDawnTown ? '#f4c898' : isInterior ? '#c4a478' : def.weather === 'forest_night' ? '#4d737a' : '#6882ad',
+      isDawnTown ? '#5e4338' : '#241e26',
+      isDawnTown ? 1.3 : isInterior ? 1.15 : 0.92,
     );
     this.worldGroup.add(hemi);
 
     const key = new THREE.DirectionalLight(
-      isInterior ? '#f4cf98' : def.weather === 'forest_night' ? '#9bc2d4' : '#b7c9e8',
-      isInterior ? 1.1 : 1.35,
+      isDawnTown ? '#ffe0b2' : isInterior ? '#f4cf98' : def.weather === 'forest_night' ? '#9bc2d4' : '#b7c9e8',
+      isDawnTown ? 1.75 : isInterior ? 1.1 : 1.35,
     );
     key.position.set(-9, 12, 6);
     key.castShadow = true;
@@ -520,7 +521,9 @@ export class WorldScene {
     slit.position.set(1.5, 14.0, -17.65);
     this.worldGroup.add(slit);
 
-    this.addRain(30);
+    if (!this.state.bossDefeated) {
+      this.addRain(30);
+    }
   }
 
   private buildShopInterior(def: ZoneDef): void {

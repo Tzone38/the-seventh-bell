@@ -32,6 +32,7 @@ const ELEMENT_COLOR: Record<ElementType, string> = {
 
 export interface BattleMountOptions {
   firstStrikeBonus?: boolean;
+  isBoss?: boolean;
   onExit?: (victory: boolean) => void;
 }
 
@@ -39,7 +40,7 @@ export async function mountBattleScreen(
   container: HTMLElement,
   options: BattleMountOptions = {},
 ): Promise<void> {
-  const state: BattleState = createInitialBattleState(Boolean(options.firstStrikeBonus));
+  const state: BattleState = createInitialBattleState(Boolean(options.firstStrikeBonus), Boolean(options.isBoss));
 
   container.innerHTML = `
     <div class="battle-root">
@@ -87,7 +88,7 @@ export async function mountBattleScreen(
 
   // Start music on first user gesture (browser policy)
   const unlockAudio = () => {
-    soundEngine.startBattleMusic();
+    soundEngine.playTheme(options.isBoss ? 'boss' : 'battle');
     window.removeEventListener('pointerdown', unlockAudio);
     window.removeEventListener('keydown', unlockAudio);
   };
@@ -177,7 +178,7 @@ export async function mountBattleScreen(
       if (!c) return;
       const chip = document.createElement('div');
       chip.className = `timeline-chip ${c.side}${idx === 0 ? ' current' : ''}${c.broken ? ' broken' : ''}`;
-      chip.innerHTML = `<span>${c.name.split(' ')[0]}</span>`;
+      chip.innerHTML = `<span>${c.name.split(' ')[0].replace(/,$/, '')}</span>`;
       timelineEl.appendChild(chip);
     });
   }
@@ -186,7 +187,7 @@ export async function mountBattleScreen(
     enemyPlatesEl.innerHTML = '';
     for (const e of state.enemies) {
       if (!e.alive) continue;
-      const pt = stage.projectToScreen(e.id, 3.05);
+      const pt = stage.projectToScreen(e.id, e.isBoss ? 4.45 : 3.05);
       const plate = document.createElement('div');
       plate.className = `enemy-plate${e.id === selectedTargetId ? ' selected' : ''}${e.broken ? ' is-broken' : ''}`;
       plate.style.left = `${pt.x}px`;
@@ -198,8 +199,10 @@ export async function mountBattleScreen(
           return `<span class="weak-pip ${rev ? 'revealed' : ''}" style="${rev ? `border-color:${ELEMENT_COLOR[w]};color:${ELEMENT_COLOR[w]}` : ''}">${rev ? ELEMENT_LABEL[w] : '?'}</span>`;
         })
         .join('');
+      const phaseTag = e.isBoss && e.bossPhase === 2 ? ' <span class="broken-tag" style="color:#ffb8ac;background:rgba(201,77,59,0.35);">PHASE II</span>' : '';
+      const chargeTag = e.chargingTelegraph ? ' <span class="broken-tag" style="color:#c7d6ee;background:rgba(120,160,220,0.3);">⚠ HUSH</span>' : '';
       plate.innerHTML = `
-        <div class="enemy-plate-name">${e.name} ${e.broken ? '<span class="broken-tag">BROKEN</span>' : ''}</div>
+        <div class="enemy-plate-name">${e.name}${phaseTag}${chargeTag} ${e.broken ? '<span class="broken-tag">BROKEN</span>' : ''}</div>
         <div class="enemy-hp-bar"><div class="enemy-hp-fill" style="width:${pct}%"></div></div>
         <div class="enemy-meta-row">
           <span class="guard-badge">🛡 ${e.guard}/${e.guardMax}</span>

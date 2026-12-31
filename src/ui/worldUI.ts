@@ -1,16 +1,25 @@
 import { soundEngine } from '../audio/soundEngine';
 import { NAMES } from '../config/names';
 import { SHOP_CATALOG } from '../data/worldData';
+import { ITEMS } from '../data/skills';
+import { loadSettings, saveSettings } from '../game/settings';
 import type { GraphicsPreset } from '../game/types';
 import type { BellSwitchDef, ChestDef, DialogueLine, NpcDef, PatrolEnemyDef, ZoneDef } from '../game/world/types';
-import { loadWorldState, saveWorldState } from '../game/world/worldState';
+import { formatPlayTime, listSaveSlots, loadFromSlot, loadWorldState, saveToSlot, saveWorldState } from '../game/world/worldState';
 import { WorldScene } from '../render/worldScene';
+
+export interface WorldMountOptions {
+  introCutscene?: DialogueLine[];
+  onEnterBattle: (firstStrike: boolean, enemyId: string, rewardCoins: number) => void;
+  onEnterBoss: () => void;
+}
 
 export async function mountWorldScreen(
   container: HTMLElement,
-  onEnterBattle: (firstStrike: boolean, enemyId: string, rewardCoins: number) => void,
+  opts: WorldMountOptions,
 ): Promise<void> {
   const state = loadWorldState();
+  const settings = loadSettings();
 
   container.innerHTML = `
     <div class="scene-root">
@@ -25,15 +34,13 @@ export async function mountWorldScreen(
       <div class="hud-top-right">
         <div class="hud-bar">
           <span class="coin-readout" id="coin-readout">🪙 ${state.coins}</span>
-          <span class="toolbar-label" style="margin:0 2px;">GFX</span>
-          <button class="btn" data-gfx="low">Low</button>
-          <button class="btn" data-gfx="medium">Med</button>
-          <button class="btn active" data-gfx="high">High</button>
+          <button class="btn" id="btn-open-menu">☰ Menu</button>
           <span class="hud-fps" id="fps-readout">-- FPS</span>
         </div>
         <div style="display:flex; gap:6px; justify-content:flex-end;">
-          <a href="#/battle" class="btn btn-primary">⚔ Quick Battle</a>
-          <a href="#/viewer" class="btn">Sprite Viewer</a>
+          <a href="#/boss" class="btn btn-primary">⚔ Boss</a>
+          <a href="#/battle" class="btn">Battle</a>
+          <a href="#/viewer" class="btn">Viewer</a>
         </div>
       </div>
 
@@ -61,6 +68,22 @@ export async function mountWorldScreen(
           <div style="display:flex; justify-content:flex-end; margin-top:14px;">
             <button class="btn btn-primary" id="shop-close">Close Shop</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Menu Modal (Items / Save / Settings) -->
+      <div class="battle-result-overlay hidden" id="menu-overlay">
+        <div class="result-modal" style="text-align:left; width:min(520px, 94vw);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h2 style="font-size:20px; margin:0;">Menu</h2>
+            <div style="display:flex; gap:6px;">
+              <button class="btn active" data-tab="items">Items</button>
+              <button class="btn" data-tab="save">Save</button>
+              <button class="btn" data-tab="settings">Settings</button>
+              <button class="btn" id="menu-close">✕</button>
+            </div>
+          </div>
+          <div id="menu-body" class="skill-list" style="max-height:280px; overflow-y:auto;"></div>
         </div>
       </div>
 
@@ -141,7 +164,14 @@ export async function mountWorldScreen(
       dlgPortrait.classList.add('hidden');
     }
     const isLast = lineIndex + 1 >= activeLines.length;
-    dlgActions.innerHTML = `<button class="btn btn-primary" id="dlg-next">${isLast ? 'Close [E]' : 'Next [E] →'}</button>`;
+    dlgActions.innerHTML = `
+      ${activeLines.length > 2 ? `<button class="btn" id="dlg-skip" style="margin-right:auto;">Skip ⏭</button>` : ''}
+      <button class="btn btn-primary" id="dlg-next">${isLast ? 'Close [E]' : 'Next [E] →'}</button>
+    `;
+    dlgActions.querySelector('#dlg-skip')?.addEventListener('click', () => {
+      lineIndex = activeLines.length;
+      advanceDialogue();
+    });
     dlgActions.querySelector('#dlg-next')?.addEventListener('click', () => advanceDialogue());
   }
 
@@ -167,6 +197,129 @@ export async function mountWorldScreen(
       if (cb) cb();
     }
   }
+
+  // === TABBED MENU MODAL (Items / 3 Save Slots / Settings) ===
+  const menuOverlay = container.querySelector('#menu-overlay') as HTMLElement;
+  const menuBody = container.querySelector('#menu-body') as HTMLElement;
+  let menuTab: 'items' | 'save' | 'settings' = 'items';
+
+  function renderMenuBody(): void {
+    menuOverlay.querySelectorAll('[data-tab]').forEach((b) => {
+      b.classList.toggle('active', (b as HTMLElement).dataset.tab === menuTab);
+    });
+    menuBody.innerHTML = '';
+
+    if (menuTab === 'items') {
+      for (const item of Object.values(ITEMS)) {
+        const count = state.inventory[item.id] ?? 0;
+        const row = document.createElement('div');
+        row.className = 'skill-row';
+        row.innerHTML = `<div><strong>${item.name}</strong><div class="skill-desc">${item.description}</div></div><span class="skill-cost">×${count}</span>`;
+        menuBody.appendChild(row);
+      }
+      return;
+    }
+
+    if (menuTab === 'save') {
+      const slots = listSaveSlots();
+      for (const s of slots) {
+        const row = document.createElement('div');
+        row.className = 'skill-row';
+        row.innerHTML = `
+          <div>
+            <strong>Slot ${s.slot}</strong>
+            <div class="skill-desc">${s.exists ? `${s.zone} · 🪙 ${s.coins} · ${formatPlayTime(s.playSeconds ?? 0)}` : 'Empty slot'}</div>
+          </div>
+          <div style="display:flex; gap:5px;">
+            <button class="btn btn-primary" data-save="${s.slot}">Save</button>
+            ${s.exists ? `<button class="btn" data-load="${s.slot}">Load</button>` : ''}
+          </div>
+        `;
+        row.querySelector('[data-save]')?.addEventListener('click', () => {
+          saveToSlot(s.slot, state);
+          soundEngine.playTimedPerfect();
+          renderMenuBody();
+        });
+        row.querySelector('[data-load]')?.addEventListener('click', () => {
+          if (loadFromSlot(s.slot)) {
+            soundEngine.playMenuClick();
+            window.location.reload();
+          }
+        });
+        menuBody.appendChild(row);
+      }
+      return;
+    }
+
+    // Settings tab
+    menuBody.innerHTML = `
+      <div class="skill-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+        <label style="display:flex; justify-content:space-between; font-size:12px;">Master Volume <input type="range" id="vol-master" min="0" max="1" step="0.05" value="${settings.masterVol}" /></label>
+        <label style="display:flex; justify-content:space-between; font-size:12px;">Music Volume <input type="range" id="vol-music" min="0" max="1" step="0.05" value="${settings.musicVol}" /></label>
+        <label style="display:flex; justify-content:space-between; font-size:12px;">SFX Volume <input type="range" id="vol-sfx" min="0" max="1" step="0.05" value="${settings.sfxVol}" /></label>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+          <button class="btn ${settings.timingEnabled ? 'active' : ''}" id="set-timing">Timed Hits: ${settings.timingEnabled ? 'ON' : 'OFF'}</button>
+          <button class="btn ${settings.reduceShake ? 'active' : ''}" id="set-shake">Reduce Shake: ${settings.reduceShake ? 'ON' : 'OFF'}</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; margin-top:4px;">
+          <span style="font-size:11px; color:var(--text-muted);">Graphics:</span>
+          ${(['low', 'medium', 'high'] as GraphicsPreset[])
+            .map((p) => `<button class="btn ${settings.graphicsPreset === p ? 'active' : ''}" data-set-gfx="${p}">${p.toUpperCase()}</button>`)
+            .join('')}
+        </div>
+      </div>
+    `;
+    menuBody.querySelector('#vol-master')?.addEventListener('input', (e) => {
+      settings.masterVol = Number((e.target as HTMLInputElement).value);
+      saveSettings(settings);
+    });
+    menuBody.querySelector('#vol-music')?.addEventListener('input', (e) => {
+      settings.musicVol = Number((e.target as HTMLInputElement).value);
+      saveSettings(settings);
+    });
+    menuBody.querySelector('#vol-sfx')?.addEventListener('input', (e) => {
+      settings.sfxVol = Number((e.target as HTMLInputElement).value);
+      saveSettings(settings);
+    });
+    menuBody.querySelector('#set-timing')?.addEventListener('click', () => {
+      settings.timingEnabled = !settings.timingEnabled;
+      saveSettings(settings);
+      renderMenuBody();
+    });
+    menuBody.querySelector('#set-shake')?.addEventListener('click', () => {
+      settings.reduceShake = !settings.reduceShake;
+      saveSettings(settings);
+      renderMenuBody();
+    });
+    menuBody.querySelectorAll('[data-set-gfx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = (btn as HTMLElement).dataset.setGfx as GraphicsPreset;
+        settings.graphicsPreset = p;
+        saveSettings(settings);
+        scene.setPreset(p);
+        renderMenuBody();
+      });
+    });
+  }
+
+  container.querySelector('#btn-open-menu')?.addEventListener('click', () => {
+    soundEngine.playMenuClick();
+    scene.setModalOpen(true);
+    menuOverlay.classList.remove('hidden');
+    renderMenuBody();
+  });
+  container.querySelector('#menu-close')?.addEventListener('click', () => {
+    soundEngine.playMenuClick();
+    menuOverlay.classList.add('hidden');
+    scene.setModalOpen(false);
+  });
+  menuOverlay.querySelectorAll('[data-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      menuTab = (b as HTMLElement).dataset.tab as 'items' | 'save' | 'settings';
+      soundEngine.playMenuClick();
+      renderMenuBody();
+    });
+  });
 
   function openShop(): void {
     scene.setModalOpen(true);
@@ -205,15 +358,21 @@ export async function mountWorldScreen(
 
   const scene = new WorldScene(canvas, state, {
     onZoneChanged: (zone: ZoneDef) => {
-      zoneTitleEl.textContent = zone.name;
-      zoneSubEl.textContent = zone.subtitle;
+      zoneTitleEl.textContent = zone.id === 'town' && state.bossDefeated ? `${zone.name} — Dawn` : zone.name;
+      zoneSubEl.textContent = zone.id === 'town' && state.bossDefeated ? 'Rain stops · The Seventh Bell rings clear' : zone.subtitle;
+
+      if (zone.id === 'town') soundEngine.playTheme(state.bossDefeated ? 'dawn' : 'town');
+      else if (zone.id === 'forest' || zone.id === 'hidden_grove') soundEngine.playTheme('forest');
+      else if (zone.id === 'dungeon') soundEngine.playTheme('dungeon');
+      else soundEngine.playTheme(state.bossDefeated ? 'dawn' : 'town');
+
       if (zone.id === 'hidden_grove' && !state.discoveredHiddenGrove) {
         state.discoveredHiddenGrove = true;
         saveWorldState(state);
         openDialogue([
           { speaker: 'Secret Discovered!', text: `You found ${NAMES.places.hiddenGrove} beneath the mossy pines.` },
         ]);
-      } else if (zone.id === 'town') {
+      } else if (zone.id === 'town' && !state.bossDefeated) {
         showTutorial('town_intro', 'Tip: Talk to townspeople with [E], visit Harrow’s Shop & The Quiet Oar, then head east to Lanternhollow Path.');
       } else if (zone.id === 'forest') {
         showTutorial('forest_stealth', 'Tip: Touch a patrolling enemy from behind for a First-Turn Pre-emptive Strike!');
@@ -235,6 +394,11 @@ export async function mountWorldScreen(
       if (npc.id === 'tamsin_inn' && !state.metTamsin) {
         state.metTamsin = true;
         saveWorldState(state);
+      }
+
+      if (state.bossDefeated && npc.postBossLines) {
+        openDialogue(npc.postBossLines);
+        return;
       }
 
       if (npc.isQuestGiver) {
@@ -292,7 +456,7 @@ export async function mountWorldScreen(
     },
     onBellRing: (bell: BellSwitchDef) => {
       if (state.puzzleSolved) {
-        openDialogue([{ speaker: bell.label, text: 'The bell hums warmly in tune. The Summit Arch above is open.' }]);
+        openDialogue([{ speaker: bell.label, text: 'The bell hums warmly in tune. The Summit Arch above is open — step inside to face Vesper!' }]);
         return;
       }
       const expected: Array<'low' | 'mid' | 'high'> = ['low', 'mid', 'high'];
@@ -307,7 +471,7 @@ export async function mountWorldScreen(
           soundEngine.playResonanceAwaken();
           scene.updatePuzzleGlow();
           openDialogue([
-            { speaker: NAMES.places.dungeon, text: 'Three notes answer in harmony! The Summit Arch blazes gold—Vesper’s chamber awaits in Step 5.' },
+            { speaker: NAMES.places.dungeon, text: 'Three notes answer in harmony! The Summit Arch blazes gold — step inside to confront Vesper, The Unrung!' },
           ]);
         } else {
           showTutorial(`bell_ok_${nextStep}`, `${bell.label} resonates! (${state.bellSequence.length}/3)`);
@@ -321,9 +485,9 @@ export async function mountWorldScreen(
     },
     onLockedSummit: () => {
       if (state.puzzleSolved) {
-        openDialogue([
-          { speaker: 'Belfry Summit', text: 'The golden seal stands open! (Step 5 adds the 2-phase boss fight: Vesper, The Unrung.)' },
-        ]);
+        saveWorldState(state);
+        soundEngine.playBreakShatter();
+        opts.onEnterBoss();
       } else {
         openDialogue([
           { speaker: 'Sealed Arch', text: 'Three silent notches bar the stair. Ring the bells in ascending pitch: Low → Mid → High.' },
@@ -333,7 +497,7 @@ export async function mountWorldScreen(
     onEncounter: (enemy: PatrolEnemyDef, firstStrike: boolean) => {
       saveWorldState(state);
       soundEngine.playBreakShatter();
-      onEnterBattle(firstStrike, enemy.id, enemy.rewardCoins);
+      opts.onEnterBattle(firstStrike, enemy.id, enemy.rewardCoins);
     },
     onFps: (fps) => {
       fpsEl.textContent = `${fps} FPS`;
@@ -342,8 +506,14 @@ export async function mountWorldScreen(
 
   promptBtn.onclick = () => scene.triggerInteract();
 
-  // Advance dialogue via keyboard
   const onDlgKey = (e: KeyboardEvent) => {
+    if (e.key.toLowerCase() === 'm' && dlgBox.classList.contains('hidden')) {
+      menuOverlay.classList.toggle('hidden');
+      const open = !menuOverlay.classList.contains('hidden');
+      scene.setModalOpen(open);
+      if (open) renderMenuBody();
+      return;
+    }
     if (dlgBox.classList.contains('hidden')) return;
     if ([' ', 'e', 'Enter'].includes(e.key) || e.key.toLowerCase() === 'e') {
       e.preventDefault();
@@ -352,17 +522,13 @@ export async function mountWorldScreen(
   };
   window.addEventListener('keydown', onDlgKey);
 
-  // Graphics preset selector
-  container.querySelectorAll('[data-gfx]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const p = (el as HTMLElement).dataset.gfx as GraphicsPreset;
-      container.querySelectorAll('[data-gfx]').forEach((b) => b.classList.toggle('active', b === el));
-      scene.setPreset(p);
-    });
-  });
-
   updateHudMeta();
+  scene.setPreset(settings.graphicsPreset);
   await scene.init();
+
+  if (opts.introCutscene && opts.introCutscene.length > 0) {
+    openDialogue(opts.introCutscene);
+  }
 
   window.addEventListener(
     'beforeunload',

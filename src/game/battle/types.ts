@@ -76,6 +76,9 @@ export interface CombatantState {
   atlasUrl: string;
   scale: number;
   tintHex?: string;
+  isBoss?: boolean;
+  bossPhase?: 1 | 2;
+  chargingTelegraph?: boolean;
 }
 
 export interface BattleLogEntry {
@@ -106,6 +109,8 @@ export interface BattleActionResult {
   isCombined: boolean;
   victory: boolean;
   defeat: boolean;
+  phaseChanged?: boolean;
+  interrupted?: boolean;
 }
 
 export interface LevelUpGain {

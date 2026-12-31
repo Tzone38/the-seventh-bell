@@ -1,6 +1,6 @@
 # The Seventh Bell — Progress Checklist
 
-> **Current Step:** Step 4 (World: Town, Forest & Dungeon) — **In progress**  
+> **Current Step:** Step 5 (Boss, Story Arc, Music, Menus & Saving) — **In progress**  
 > **Target Demo Length:** 15–20 minutes, high polish over breadth  
 > **Last Updated:** 2026-12-31
 
@@ -58,17 +58,16 @@
 ---
 
 ## Step 5 — Boss, Story Arc, Music, Menus & Saving
-- [ ] Generate **Boss** master reference + Phase 1 & Phase 2 transformed sprites (`512x512`) + animations + telegraph pose
-- [ ] Implement 2-phase boss fight with big-attack warnings and 1 discoverable mechanic/trick
-- [ ] Implement **Opening Scene** (Rowan & Tamsin, humour, tension, vanished village hook)
-- [ ] Implement **Quiet Emotional Moment** before/around the summit
-- [ ] Implement **Post-Boss Town State** (bell rings, rain stops, warm dawn lighting, lost people return)
-- [ ] Implement **Closing Scene** (hint at bigger story) + **End Screen** (play time + replay option)
-- [ ] Implement **Title Screen** with animated dusk canal & bell tower background
-- [ ] Original Web Audio music tracks (title, town, forest, dungeon, battle, boss) with smooth crossfades + SFX + `CREDITS.md`
-- [ ] Full readable menus: party, gear, skills, items, settings
-- [ ] Autosave + 3 manual browser save slots (`localStorage`), volume sliders, text speed, skippable scenes, reduce shaking/flashing, Low/Medium/High graphics presets
-- [ ] Full browser playthrough check, fix console errors, screenshot, update `PROGRESS.md`, commit
+- [~] **Boss (`Vesper, The Unrung`)** dedicated `512×512` generated Phase 1 & Phase 2 sprites: queued for image-gen quota reset (using towering `scale: 1.56` construct with dynamic ember-crimson Phase 2 transformation & charging aura ring meanwhile)
+- [x] Implement 2-phase boss fight with big-attack telegraph (`⚠ Charging GREAT HUSH`) and discoverable trick (hit with **Bell** or **Fire** to interrupt + deal bonus Guard Break!)
+- [x] Implement **Opening Scene** (Rowan & Tamsin, humour, tension, *Alderfen* hook, skippable)
+- [x] Implement **Quiet Emotional Moment** before the summit
+- [x] Implement **Post-Boss Town State** (rain stops, sky/fog shift to warm copper-apricot dawn, townspeople recall *Alderfen*, `dawn` music theme)
+- [x] Implement **Closing Scene** (hints at 6 other bells across the sea) + **End Screen** (play time, coins, side quest, secret area, Visit Dawn Town, Replay Demo)
+- [x] Implement **Title Screen** with animated rain, glowing bell tower spire & canal shimmer
+- [x] Original Web Audio music engine expanded to 7 themes (`title`, `town`, `forest`, `dungeon`, `battle`, `boss`, `dawn`) + SFX + `CREDITS.md`
+- [x] Tabbed Menu (`Items`, `Save / Load` 3 manual slots + autosave, `Settings` with Master/Music/SFX volume sliders, `Timed Hits`, `Reduce Shake`, `Low`/`Med`/`High` GFX)
+- [x] Tested Title Screen, Boss battle & End Screen in browser (fixed boss nameplate height, Turn Order trailing comma, and Title belfry placement; updated `PROGRESS.md`, committed & redeployed live)
 
 ---
 

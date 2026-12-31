@@ -381,7 +381,20 @@ export class BattleStage {
       rig.brokenTilt = c.broken ? -0.14 : 0;
 
       const auraMat = rig.auraRing.material as THREE.MeshBasicMaterial;
-      auraMat.opacity = c.transformed ? 0.72 : 0;
+      if (c.isBoss) {
+        if (c.chargingTelegraph) {
+          auraMat.color.set('#c7d6ee');
+          auraMat.opacity = 0.88;
+        } else if (c.bossPhase === 2) {
+          auraMat.color.set('#ff6b4a');
+          auraMat.opacity = 0.72;
+        } else {
+          auraMat.opacity = 0;
+        }
+        if (c.tintHex) rig.billboard.material.color.set(c.tintHex);
+      } else {
+        auraMat.opacity = c.transformed ? 0.72 : 0;
+      }
 
       const selMat = rig.selectRing.material as THREE.MeshBasicMaterial;
       selMat.opacity = c.id === activeActorId || c.id === hoveredTargetId ? 0.85 : 0;
