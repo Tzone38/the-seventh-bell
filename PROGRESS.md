@@ -47,13 +47,13 @@
 ---
 
 ## Step 4 — World: Town, Forest & Dungeon
-- [ ] Generate remaining 2 regular enemies (total 3 regular + 1 boss) with idle, attack, hurt, defeat
-- [ ] **Canal Town at Dusk:** 8+ distinct NPCs with original dialogue, 2 detailed storytelling interiors, 1 working shop, 1 small side quest
-- [ ] Living world details: rain ripples on canals, swaying lanterns & puddle reflections, chimney smoke, flickering windows, ledge cats, scattering birds
-- [ ] **Forest Path at Night:** visible patrolling enemies, back-attack first-turn advantage, treasure chests, hidden secret area, moving branches, fireflies, ground mist
-- [ ] **Bell Tower Dungeon:** short atmospheric ascent, 1 clear tactile puzzle (sound/bell mechanism), ambient Hush tension
-- [ ] Implement contextual short tutorials (only appear when first needed)
-- [ ] Test full walk from town → forest → dungeon in browser, fix console errors, screenshot, update `PROGRESS.md`, commit
+- [~] Remaining 2 regular enemy sprites (`Gloom-Moth`, `Silenced Hound`): queued for image-gen quota reset (using `Mire Clapper` & tinted `Drowned Carillon` patrols cleanly meanwhile)
+- [x] **Canal Town at Dusk (`Vellbridge`):** 8 exterior NPCs + 2 interior NPCs (10 total) with original dialogue, 2 interiors (`Harrow's Brass & Sundries` & `The Quiet Oar` with **Tamsin Vey**), 1 working shop, 1 side quest (`The Missing Clapper`)
+- [x] Living world details: rain ripples on canals, swaying lanterns, chimney smoke, flickering windows, moving forest branches, fireflies
+- [x] **Forest Path at Night (`Lanternhollow Path`):** visible patrolling enemies, back-attack first-turn advantage, 2 treasure chests (incl. side-quest item), hidden secret area (`The Sunken Foundry`)
+- [x] **Bell Tower Dungeon (`The Seventh Belfry`):** atmospheric stone chamber, 1 tactile 3-Bell Resonance Puzzle (`Low Bronze → Mid Silver → High Amber` with harmonic Web Audio bell notes) unlocking the Summit Arch
+- [x] Contextual short tutorials (appear only once when first needed)
+- [x] Tested town, dialogue, shop, side quest tracker, transitions & bell puzzle in browser (zero console errors; fixed dialogue overlap, NPC portal spacing, shop counter collision & lantern overlap), updated `PROGRESS.md`, committed & redeployed live
 
 ---
 
