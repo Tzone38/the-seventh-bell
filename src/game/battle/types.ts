@@ -43,7 +43,50 @@ export interface ItemDef {
   healSp?: number;
   resonanceGain?: number;
   cleanse?: boolean;
+  /** Can be used on a knocked-out ally, bringing them back. */
+  revives?: boolean;
   initialCount: number;
+}
+
+export interface EnemyMove {
+  name: string;
+  power: number;
+  /** Relative chance of being picked. */
+  weight: number;
+  /** Hits both heroes at once. */
+  hitsAll?: boolean;
+  applyStatus?: { id: StatusId; turns: number; value?: number };
+}
+
+export interface EnemyTemplate {
+  id: string;
+  name: string;
+  level: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  guardMax: number;
+  weaknesses: ElementType[];
+  moves: EnemyMove[];
+  atlasUrl: string;
+  /** Atlas used after the phase change (boss only). */
+  phase2AtlasUrl?: string;
+  scale: number;
+  tintHex?: string;
+  isBoss?: boolean;
+}
+
+export type EncounterId = 'moths' | 'hound_moth' | 'mire_hound' | 'carillon' | 'belfry' | 'boss';
+
+export interface EncounterDef {
+  id: EncounterId;
+  enemies: string[];
+  xp: number;
+  /** Opening line shown when the fight starts. */
+  intro: string;
+  /** Flavour line on the victory screen. */
+  victoryText: string;
 }
 
 export interface CombatantState {
@@ -79,6 +122,12 @@ export interface CombatantState {
   isBoss?: boolean;
   bossPhase?: 1 | 2;
   chargingTelegraph?: boolean;
+  /** Turns the boss has taken since the last GREAT HUSH charge. */
+  turnsSinceCharge?: number;
+  /** Delay skills suffered since this combatant last acted. */
+  delaysTaken?: number;
+  moves?: EnemyMove[];
+  phase2AtlasUrl?: string;
 }
 
 export interface BattleLogEntry {
@@ -92,6 +141,7 @@ export type TimingGrade = 'miss' | 'good' | 'perfect';
 export interface DamageEvent {
   targetId: string;
   amount: number;
+  defeated?: boolean;
   kind: 'damage' | 'heal' | 'sp' | 'status' | 'break' | 'resist' | 'weak';
   label?: string;
   grade?: TimingGrade;
@@ -138,4 +188,5 @@ export interface BattleState {
   xpEarned: number;
   levelUps: LevelUpGain[];
   firstStrikeBonus: boolean;
+  encounterId: EncounterId;
 }

@@ -1,0 +1,78 @@
+{
+  "id": "folk_tobias",
+  "sheet": "/assets/sprites/folk/tobias.png",
+  "cellWidth": 96,
+  "cellHeight": 128,
+  "anchorX": 48,
+  "anchorY": 120,
+  "animations": {
+    "idle": {
+      "fps": 4,
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 96,
+          "h": 128,
+          "durationMs": 250
+        },
+        {
+          "x": 96,
+          "y": 0,
+          "w": 96,
+          "h": 128,
+          "durationMs": 250
+        },
+        {
+          "x": 192,
+          "y": 0,
+          "w": 96,
+          "h": 128,
+          "durationMs": 250
+        },
+        {
+          "x": 288,
+          "y": 0,
+          "w": 96,
+          "h": 128,
+          "durationMs": 250
+        }
+      ]
+    },
+    "talk": {
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 128,
+          "w": 96,
+          "h": 128,
+          "durationMs": 167
+        },
+        {
+          "x": 96,
+          "y": 128,
+          "w": 96,
+          "h": 128,
+          "durationMs": 167
+        },
+        {
+          "x": 192,
+          "y": 128,
+          "w": 96,
+          "h": 128,
+          "durationMs": 167
+        },
+        {
+          "x": 288,
+          "y": 128,
+          "w": 96,
+          "h": 128,
+          "durationMs": 167
+        }
+      ]
+    }
+  }
+}

@@ -8,6 +8,8 @@ export interface GameSettings {
   textSpeed: 'slow' | 'normal' | 'fast';
   timingEnabled: boolean;
   reduceShake: boolean;
+  battleSpeed: 1 | 2;
+  showFps: boolean;
   graphicsPreset: GraphicsPreset;
 }
 
@@ -20,6 +22,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   textSpeed: 'normal',
   timingEnabled: true,
   reduceShake: false,
+  battleSpeed: 1,
+  showFps: false,
   graphicsPreset: 'high',
 };
 

@@ -1,21 +1,29 @@
 import { soundEngine } from '../audio/soundEngine';
 import { NAMES } from '../config/names';
-import { ITEMS, getHeroSkills } from '../data/skills';
-import { loadSettings } from '../game/settings';
+import { ITEMS, SKILLS, getHeroSkills } from '../data/skills';
+import { ENCOUNTERS } from '../data/encounters';
+import { loadSettings, saveSettings } from '../game/settings';
+import type { PartyState } from '../game/types';
 import {
   advanceToNextActor,
   createInitialBattleState,
+  delayFor,
   executeEnemyTurn,
   executeGuard,
   executeItem,
   executeSkill,
+  extractParty,
   getCombatant,
+  isChargeTurn,
   predictTurnOrder,
+  skillBlockedReason,
   tickStartOfTurn,
   triggerResonance,
 } from '../game/battle/engine';
-import type { BattleActionResult, BattleState, ElementType, TimingGrade } from '../game/battle/types';
-import { BattleStage } from '../render/battleStage';
+import type { BattleActionResult, BattleState, ElementType, EncounterId, TimingGrade } from '../game/battle/types';
+import { BattleStage, type BattleSetting } from '../render/battleStage';
+import { icon } from './icons';
+import { attachMenuNav } from './menuNav';
 
 const ELEMENT_LABEL: Record<ElementType, string> = {
   steel: 'Steel',
@@ -31,19 +39,34 @@ const ELEMENT_COLOR: Record<ElementType, string> = {
   fire: '#ff8a4c',
 };
 
-export interface BattleMountOptions {
-  firstStrikeBonus?: boolean;
-  isBoss?: boolean;
-  onExit?: (victory: boolean) => void;
+/** What the battle hands back to the world when it ends. */
+export interface BattleOutcome {
+  result: 'victory' | 'defeat' | 'fled';
+  party: PartyState;
+  inventory: Record<string, number>;
+  seconds: number;
 }
 
-export async function mountBattleScreen(
-  container: HTMLElement,
-  options: BattleMountOptions = {},
-): Promise<void> {
-  const savedSettings = loadSettings();
-  const state: BattleState = createInitialBattleState(Boolean(options.firstStrikeBonus), Boolean(options.isBoss));
-  state.timingEnabled = savedSettings.timingEnabled;
+export interface BattleMountOptions {
+  encounterId: EncounterId;
+  party: PartyState;
+  inventory: Record<string, number>;
+  firstStrikeBonus?: boolean;
+  exitLabel?: string;
+  setting?: BattleSetting;
+  /** Aborted when the app navigates away; the screen tears itself down. */
+  signal: AbortSignal;
+  onExit: (outcome: BattleOutcome) => void;
+  onRetry: () => void;
+}
+
+export async function mountBattleScreen(container: HTMLElement, options: BattleMountOptions): Promise<void> {
+  const { signal } = options;
+  const settings = loadSettings();
+  const state: BattleState = createInitialBattleState(options);
+  const isBoss = state.enemies.some((e) => e.isBoss);
+  const startedAt = performance.now();
+  state.timingEnabled = settings.timingEnabled;
 
   container.innerHTML = `
     <div class="battle-root">
@@ -52,10 +75,10 @@ export async function mountBattleScreen(
       <div class="battle-top-bar">
         <div class="timeline-strip" id="timeline-strip"></div>
         <div class="battle-controls-top">
-          <button class="btn" id="btn-timing">Timed: ON</button>
-          <button class="btn" id="btn-speed">1×</button>
-          <button class="btn" id="btn-mute">Audio: ON</button>
-          <a href="#/" class="btn">← Town</a>
+          <button class="btn btn-icon" id="btn-timing"></button>
+          <button class="btn btn-icon" id="btn-speed" aria-label="Battle speed">1×</button>
+          <button class="btn btn-icon" id="btn-mute"></button>
+          ${isBoss ? '' : `<button class="btn btn-icon" id="btn-flee" aria-label="Flee">${icon('flee')}<span class="btn-text">Flee</span></button>`}
         </div>
       </div>
 
@@ -65,7 +88,7 @@ export async function mountBattleScreen(
 
       <!-- Timed Attack Chain / Guard Ring Overlay -->
       <div class="timing-overlay hidden" id="timing-overlay">
-        <div class="timing-label" id="timing-label">PRESS SPACE / TAP</div>
+        <div class="timing-label" id="timing-label"></div>
         <div class="timing-ring-wrap">
           <div class="timing-target-ring"></div>
           <div class="timing-shrink-ring" id="timing-shrink-ring"></div>
@@ -85,24 +108,20 @@ export async function mountBattleScreen(
   `;
 
   const canvas = container.querySelector('#battle-canvas') as HTMLCanvasElement;
-  const stage = new BattleStage(canvas);
+  const stage = new BattleStage(canvas, options.setting ?? (isBoss ? 'belfry' : 'bridge'));
+  signal.addEventListener('abort', () => stage.dispose());
   await stage.populateCombatants(state.allies, state.enemies);
+  if (signal.aborted) return;
   stage.startLoop();
-
-  // Start music on first user gesture (browser policy)
-  const unlockAudio = () => {
-    soundEngine.playTheme(options.isBoss ? 'boss' : 'battle');
-    window.removeEventListener('pointerdown', unlockAudio);
-    window.removeEventListener('keydown', unlockAudio);
-  };
-  window.addEventListener('pointerdown', unlockAudio);
-  window.addEventListener('keydown', unlockAudio);
+  soundEngine.playTheme(isBoss ? 'boss' : 'battle');
 
   // Elements
   const timelineEl = container.querySelector('#timeline-strip')!;
+  const topBarEl = container.querySelector('.battle-top-bar') as HTMLElement;
+  const bottomEl = container.querySelector('.battle-bottom') as HTMLElement;
   const enemyPlatesEl = container.querySelector('#enemy-plates')!;
   const partyPanelEl = container.querySelector('#party-panel')!;
-  const cmdPanelEl = container.querySelector('#command-panel')!;
+  const cmdPanelEl = container.querySelector('#command-panel') as HTMLElement;
   const floatLayerEl = container.querySelector('#float-layer')!;
   const bannerEl = container.querySelector('#battle-banner') as HTMLElement;
   const resultOverlayEl = container.querySelector('#result-overlay') as HTMLElement;
@@ -115,38 +134,67 @@ export async function mountBattleScreen(
   const btnSpeed = container.querySelector('#btn-speed') as HTMLButtonElement;
   const btnMute = container.querySelector('#btn-mute') as HTMLButtonElement;
 
-  let subMenu: 'root' | 'skills' | 'items' = 'root';
+  let subMenu: 'root' | 'skills' | 'items' | 'target' = 'root';
+  let pendingItem: string | null = null;
   let selectedTargetId: string | null = state.enemies[0]?.id ?? null;
   let hoveredDelay = 0;
-
-  btnTiming.textContent = `Timed: ${state.timingEnabled ? 'ON' : 'OFF'}`;
-  btnTiming.classList.toggle('active', state.timingEnabled);
-  btnTiming.onclick = () => {
-    state.timingEnabled = !state.timingEnabled;
-    btnTiming.textContent = `Timed: ${state.timingEnabled ? 'ON' : 'OFF'}`;
-    btnTiming.classList.toggle('active', state.timingEnabled);
-    soundEngine.playMenuClick();
+  const previewDelay = (base = 0) => {
+    const target = selectedTargetId ? getCombatant(state, selectedTargetId) : undefined;
+    return target && base ? delayFor(target, base) : 0;
   };
 
-  btnSpeed.onclick = () => {
-    state.speedMultiplier = state.speedMultiplier === 1 ? 2 : 1;
+  const renderToggles = () => {
+    btnTiming.innerHTML = `${icon('timing')}<span class="btn-text">Timed ${state.timingEnabled ? 'on' : 'off'}</span>`;
+    btnTiming.classList.toggle('active', state.timingEnabled);
+    btnTiming.setAttribute('aria-label', `Timed hits ${state.timingEnabled ? 'on' : 'off'}`);
     btnSpeed.textContent = `${state.speedMultiplier}×`;
     btnSpeed.classList.toggle('active', state.speedMultiplier === 2);
-    soundEngine.playMenuClick();
+    btnMute.innerHTML = icon(soundEngine.isMuted() ? 'mute' : 'sound');
+    btnMute.setAttribute('aria-label', soundEngine.isMuted() ? 'Unmute' : 'Mute');
   };
+  state.speedMultiplier = settings.battleSpeed;
+  renderToggles();
 
-  btnMute.onclick = () => {
-    const next = !soundEngine.isMuted();
-    soundEngine.setMuted(next);
-    btnMute.textContent = `Audio: ${next ? 'OFF' : 'ON'}`;
+  btnTiming.onclick = () => {
+    state.timingEnabled = !state.timingEnabled;
+    settings.timingEnabled = state.timingEnabled;
+    saveSettings(settings);
+    soundEngine.playMenuClick();
+    renderToggles();
   };
+  btnSpeed.onclick = () => {
+    state.speedMultiplier = state.speedMultiplier === 1 ? 2 : 1;
+    settings.battleSpeed = state.speedMultiplier;
+    saveSettings(settings);
+    soundEngine.playMenuClick();
+    renderToggles();
+  };
+  btnMute.onclick = () => {
+    soundEngine.setMuted(!soundEngine.isMuted());
+    renderToggles();
+  };
+  container.querySelector('#btn-flee')?.addEventListener('click', () => {
+    if (state.phase !== 'command') return;
+    soundEngine.playMenuClick();
+    leave('fled');
+  });
+
+  function leave(result: BattleOutcome['result']): void {
+    options.onExit({
+      result,
+      party: extractParty(state),
+      inventory: { ...state.inventory },
+      seconds: (performance.now() - startedAt) / 1000,
+    });
+  }
 
   function scaledMs(ms: number): number {
     return Math.round(ms / state.speedMultiplier);
   }
 
   function wait(ms: number): Promise<void> {
-    return new Promise((r) => window.setTimeout(r, scaledMs(ms)));
+    // Never resolves once the screen is torn down, which stops any turn in progress
+    return new Promise((r) => window.setTimeout(() => !signal.aborted && r(), scaledMs(ms)));
   }
 
   function showBanner(text: string, tone: 'neutral' | 'resonance' | 'break' | 'warn' = 'neutral'): void {
@@ -159,12 +207,12 @@ export async function mountBattleScreen(
   }
 
   function spawnFloatText(targetId: string, text: string, kind: string): void {
-    const pt = stage.projectToScreen(targetId, kind === 'break' ? 2.9 : 2.35);
+    const pt = stage.projectToScreen(targetId, kind === 'break' ? 0.95 : 0.78);
     const el = document.createElement('div');
     el.className = `dmg-float dmg-${kind}`;
     el.textContent = text;
     el.style.left = `${pt.x + (Math.random() - 0.5) * 34}px`;
-    el.style.top = `${pt.y}px`;
+    el.style.top = `${Math.max(70, pt.y)}px`;
     floatLayerEl.appendChild(el);
     window.setTimeout(() => el.remove(), 1100);
   }
@@ -187,15 +235,30 @@ export async function mountBattleScreen(
     });
   }
 
+  const plates = new Map<string, HTMLElement>();
+
+  function selectTarget(id: string): void {
+    if (id === selectedTargetId) return;
+    selectedTargetId = id;
+    soundEngine.playMenuClick();
+    renderAll();
+  }
+
   function renderEnemyPlates(): void {
-    enemyPlatesEl.innerHTML = '';
     for (const e of state.enemies) {
-      if (!e.alive) continue;
-      const pt = stage.projectToScreen(e.id, e.isBoss ? 4.45 : 3.05);
-      const plate = document.createElement('div');
-      plate.className = `enemy-plate${e.id === selectedTargetId ? ' selected' : ''}${e.broken ? ' is-broken' : ''}`;
-      plate.style.left = `${pt.x}px`;
-      plate.style.top = `${pt.y}px`;
+      let plate = plates.get(e.id);
+      if (!e.alive) {
+        plate?.remove();
+        plates.delete(e.id);
+        continue;
+      }
+      if (!plate) {
+        plate = document.createElement('div');
+        plate.addEventListener('click', () => selectTarget(e.id));
+        enemyPlatesEl.appendChild(plate);
+        plates.set(e.id, plate);
+      }
+      plate.className = `enemy-plate${e.id === selectedTargetId ? ' selected' : ''}${e.broken ? ' is-broken' : ''}${e.isBoss ? ' boss' : ''}`;
       const pct = Math.max(0, (e.hp / e.maxHp) * 100);
       const weakHtml = e.weaknesses
         .map((w) => {
@@ -203,23 +266,60 @@ export async function mountBattleScreen(
           return `<span class="weak-pip ${rev ? 'revealed' : ''}" style="${rev ? `border-color:${ELEMENT_COLOR[w]};color:${ELEMENT_COLOR[w]}` : ''}">${rev ? ELEMENT_LABEL[w] : '?'}</span>`;
         })
         .join('');
-      const phaseTag = e.isBoss && e.bossPhase === 2 ? ' <span class="broken-tag" style="color:#ffb8ac;background:rgba(201,77,59,0.35);">PHASE II</span>' : '';
-      const chargeTag = e.chargingTelegraph ? ' <span class="broken-tag" style="color:#c7d6ee;background:rgba(120,160,220,0.3);">⚠ HUSH</span>' : '';
+      const tags = [
+        e.isBoss && e.bossPhase === 2 ? '<span class="plate-tag phase">Phase II</span>' : '',
+        e.chargingTelegraph ? '<span class="plate-tag charge">Charging</span>' : '',
+        e.broken ? '<span class="plate-tag">Broken</span>' : '',
+      ].join('');
       plate.innerHTML = `
-        <div class="enemy-plate-name">${e.name}${phaseTag}${chargeTag} ${e.broken ? '<span class="broken-tag">BROKEN</span>' : ''}</div>
+        <div class="enemy-plate-name"><span>${e.name}</span>${tags}</div>
         <div class="enemy-hp-bar"><div class="enemy-hp-fill" style="width:${pct}%"></div></div>
         <div class="enemy-meta-row">
-          <span class="guard-badge">🛡 ${e.guard}/${e.guardMax}</span>
+          <span class="guard-badge">${icon('shield')}${e.guard}/${e.guardMax}</span>
           <div class="weak-list">${weakHtml}</div>
         </div>
       `;
-      plate.onclick = () => {
-        selectedTargetId = e.id;
-        soundEngine.playMenuClick();
-        renderAll();
-      };
-      enemyPlatesEl.appendChild(plate);
     }
+    positionPlates();
+  }
+
+  /** Keep plates above their enemies, inside the screen, and off each other. */
+  function positionPlates(): void {
+    const top = topBarEl.offsetTop + topBarEl.offsetHeight + 4;
+    const placed: Array<{ plate: HTMLElement; left: number; y: number; w: number }> = [];
+    for (const [id, plate] of plates) {
+      const pt = stage.projectToScreen(id, 0.97);
+      const w = plate.offsetWidth;
+      if (plate.classList.contains('boss')) {
+        // The boss bar sits in the top row when there's room, clear of its head
+        const gapL = timelineEl.getBoundingClientRect().right;
+        const gapR = btnTiming.getBoundingClientRect().left;
+        const fits = gapR - gapL > w + 16;
+        const x = fits ? (gapL + gapR - w) / 2 : window.innerWidth - w - 8;
+        plate.style.transform = `translate(${Math.round(x)}px, ${fits ? topBarEl.offsetTop : top}px)`;
+        continue;
+      }
+      placed.push({ plate, left: pt.x - w / 2, y: Math.max(top, pt.y - plate.offsetHeight), w });
+    }
+    // Push overlapping plates right, then pull the row back in from the screen edge
+    let edge = 8;
+    for (const p of placed) {
+      p.left = Math.max(edge, p.left);
+      edge = p.left + p.w + 6;
+    }
+    edge = window.innerWidth - 8;
+    for (const p of [...placed].reverse()) {
+      p.left = Math.min(edge - p.w, p.left);
+      edge = p.left - 6;
+      p.plate.style.transform = `translate(${Math.round(p.left)}px, ${Math.round(p.y)}px)`;
+    }
+  }
+
+  function moodFor(a: BattleState['allies'][number]): string {
+    if (state.phase === 'victory') return 'happy';
+    if (!a.alive || a.hp < a.maxHp * 0.3) return 'hurt';
+    if (a.transformed) return 'determined';
+    return a.hp < a.maxHp * 0.55 ? 'worried' : 'neutral';
   }
 
   function renderParty(): void {
@@ -235,7 +335,7 @@ export async function mountBattleScreen(
         .map((s) => `<span class="status-pill">${NAMES.statuses[s.id]}</span>`)
         .join('');
       card.innerHTML = `
-        <img src="./${a.portraitUrl.replace(/^\//, '')}" alt="${a.name}" class="hero-portrait" />
+        <img src="./assets/sprites/${a.id}/portraits/${moodFor(a)}.png" alt="${a.name}" class="hero-portrait" />
         <div class="hero-stats">
           <div class="hero-top">
             <span class="hero-name">${a.name}</span>
@@ -253,9 +353,10 @@ export async function mountBattleScreen(
 
   function renderCommands(): void {
     cmdPanelEl.innerHTML = '';
+    cmdPanelEl.classList.toggle('is-list', subMenu !== 'root' && state.phase === 'command');
     const actor = getCombatant(state, state.activeActorId);
     if (state.phase !== 'command' || !actor || actor.side !== 'ally') {
-      cmdPanelEl.innerHTML = `<div class="cmd-wait">Acting…</div>`;
+      cmdPanelEl.innerHTML = `<div class="cmd-wait">${state.log[0]?.text ?? ''}</div>`;
       return;
     }
 
@@ -263,13 +364,13 @@ export async function mountBattleScreen(
       const canRes = actor.resonance >= 100 && !actor.transformed;
       const basicSkill = actor.templateId === 'rowan' ? 'ringing_cut' : 'lance_thrust';
       cmdPanelEl.innerHTML = `
-        <div class="cmd-header">${actor.name} — Choose Action</div>
+        <div class="cmd-header"><span>${actor.name}</span><span class="cmd-hint">${state.log[0]?.text ?? ''}</span></div>
         <div class="cmd-grid">
-          <button class="cmd-btn primary" data-cmd="attack">⚔ Attack Chain</button>
-          <button class="cmd-btn" data-cmd="skills">✦ Skills</button>
-          <button class="cmd-btn" data-cmd="guard">🛡 Guard (+SP)</button>
-          <button class="cmd-btn" data-cmd="items">❖ Items</button>
-          ${canRes ? `<button class="cmd-btn resonance" data-cmd="resonance">★ RESONANCE!</button>` : ''}
+          <button class="cmd-btn primary" data-cmd="attack">${icon('sword')}Attack</button>
+          <button class="cmd-btn" data-cmd="skills">${icon('spark')}Skills</button>
+          <button class="cmd-btn" data-cmd="guard">${icon('shield')}Guard</button>
+          <button class="cmd-btn" data-cmd="items">${icon('bag')}Items</button>
+          ${canRes ? `<button class="cmd-btn resonance" data-cmd="resonance">${icon('bell')}Awaken ${NAMES.concepts.meter}</button>` : ''}
         </div>
       `;
       cmdPanelEl.querySelector('[data-cmd="attack"]')?.addEventListener('click', () => {
@@ -293,6 +394,7 @@ export async function mountBattleScreen(
       cmdPanelEl.querySelector('[data-cmd="resonance"]')?.addEventListener('click', () => {
         void runResonance(actor.id);
       });
+      menuNav.focusFirst();
       return;
     }
 
@@ -303,30 +405,34 @@ export async function mountBattleScreen(
       header.innerHTML = `<span>${actor.name} — Skills</span><button class="btn" id="btn-back">Back</button>`;
       cmdPanelEl.appendChild(header);
       header.querySelector('#btn-back')!.addEventListener('click', () => {
-        soundEngine.playMenuClick();
-        subMenu = 'root';
-        hoveredDelay = 0;
-        renderTimeline();
-        renderCommands();
+        goBack();
       });
 
       const list = document.createElement('div');
       list.className = 'skill-list';
       for (const s of skills) {
-        const disabled = actor.sp < s.spCost;
+        const blocked = skillBlockedReason(state, actor, s);
         const btn = document.createElement('button');
         btn.className = `skill-row${s.isCombined ? ' combined' : ''}${s.resonanceOnly ? ' finisher' : ''}`;
-        btn.disabled = disabled;
+        btn.disabled = blocked !== null;
         btn.innerHTML = `
           <div>
             <strong>${s.name}</strong>
             <span class="skill-el" style="color:${ELEMENT_COLOR[s.element]}">${ELEMENT_LABEL[s.element]}</span>
-            <div class="skill-desc">${s.description}</div>
+            <div class="skill-desc">${blocked ?? s.description}</div>
           </div>
           <span class="skill-cost">${s.spCost > 0 ? `${s.spCost} SP` : 'FREE'}</span>
         `;
         btn.onmouseenter = () => {
-          hoveredDelay = s.delayEnemy ?? 0;
+          hoveredDelay = previewDelay(s.delayEnemy);
+          renderTimeline();
+        };
+        btn.onfocus = () => {
+          hoveredDelay = previewDelay(s.delayEnemy);
+          renderTimeline();
+        };
+        btn.onblur = () => {
+          hoveredDelay = 0;
           renderTimeline();
         };
         btn.onmouseleave = () => {
@@ -341,6 +447,27 @@ export async function mountBattleScreen(
         list.appendChild(btn);
       }
       cmdPanelEl.appendChild(list);
+      menuNav.focusFirst();
+      return;
+    }
+
+    if (subMenu === 'target' && pendingItem) {
+      const item = ITEMS[pendingItem];
+      cmdPanelEl.innerHTML = `<div class="cmd-header"><span>Use ${item.name} on…</span><button class="btn" id="btn-back">Back</button></div><div class="cmd-grid"></div>`;
+      cmdPanelEl.querySelector('#btn-back')!.addEventListener('click', goBack);
+      const grid = cmdPanelEl.querySelector('.cmd-grid')!;
+      for (const a of state.allies) {
+        const btn = document.createElement('button');
+        btn.className = 'cmd-btn';
+        btn.disabled = !a.alive && !item.revives;
+        btn.innerHTML = `${a.name} <span class="cmd-sub">${a.alive ? `${a.hp}/${a.maxHp} HP · ${a.sp} SP` : 'Fallen'}</span>`;
+        btn.onclick = () => {
+          soundEngine.playMenuClick();
+          void runPlayerItem(item.id, a.id);
+        };
+        grid.appendChild(btn);
+      }
+      menuNav.focusFirst();
       return;
     }
 
@@ -350,9 +477,7 @@ export async function mountBattleScreen(
       header.innerHTML = `<span>Battle Items</span><button class="btn" id="btn-back">Back</button>`;
       cmdPanelEl.appendChild(header);
       header.querySelector('#btn-back')!.addEventListener('click', () => {
-        soundEngine.playMenuClick();
-        subMenu = 'root';
-        renderCommands();
+        goBack();
       });
       const list = document.createElement('div');
       list.className = 'skill-list';
@@ -370,12 +495,24 @@ export async function mountBattleScreen(
         `;
         btn.onclick = () => {
           soundEngine.playMenuClick();
-          void runPlayerItem(item.id, actor.id);
+          pendingItem = item.id;
+          subMenu = 'target';
+          renderCommands();
         };
         list.appendChild(btn);
       }
       cmdPanelEl.appendChild(list);
+      menuNav.focusFirst();
     }
+  }
+
+  function goBack(): void {
+    if (state.phase !== 'command' || subMenu === 'root') return;
+    soundEngine.playMenuClick();
+    subMenu = subMenu === 'target' ? 'items' : 'root';
+    hoveredDelay = 0;
+    renderTimeline();
+    renderCommands();
   }
 
   function ensureValidTarget(): void {
@@ -398,8 +535,12 @@ export async function mountBattleScreen(
    * Timed rhythm ring input prompt for attack chains (1..3 presses) or guarding!
    * Works with Space, Enter, Click, Tap, or Gamepad A button.
    */
+  let timingPress: (() => void) | null = null;
+
   async function runTimingPrompt(label: string, beats: number, mode: 'attack' | 'guard'): Promise<TimingGrade[]> {
-    if (!state.timingEnabled || beats <= 0) return [];
+    // With timed hits off, every beat counts as Good so the difficulty stays fair
+    if (beats <= 0) return [];
+    if (!state.timingEnabled) return new Array<TimingGrade>(mode === 'guard' ? 1 : beats).fill('good');
     const grades: TimingGrade[] = [];
     timingOverlay.classList.remove('hidden');
     timingLabel.textContent = label;
@@ -412,9 +553,12 @@ export async function mountBattleScreen(
 
       await new Promise<void>((resolve) => {
         const onInput = (e: Event) => {
-          if (e instanceof KeyboardEvent && ![' ', 'Enter'].includes(e.key)) return;
+          if (e instanceof KeyboardEvent && (e.repeat || ![' ', 'Enter', 'e'].includes(e.key))) return;
+          e.preventDefault?.();
           if (resolved) return;
           const p = (performance.now() - start) / duration;
+          // Ignore the press that opened this prompt
+          if (performance.now() - start < 90) return;
           // Sweet spot when ring shrinks onto target ring (~0.70 .. 0.96)
           if (p >= 0.68 && p <= 0.97) {
             resolved = 'perfect';
@@ -430,12 +574,14 @@ export async function mountBattleScreen(
         };
 
         const cleanup = () => {
+          timingPress = null;
           window.removeEventListener('keydown', onInput);
           timingOverlay.removeEventListener('pointerdown', onInput);
           cancelAnimationFrame(animId);
         };
 
-        window.addEventListener('keydown', onInput);
+        timingPress = () => onInput(new Event('gamepad'));
+        window.addEventListener('keydown', onInput, { signal });
         timingOverlay.addEventListener('pointerdown', onInput);
 
         let animId = 0;
@@ -471,14 +617,19 @@ export async function mountBattleScreen(
   }
 
   function applyResultVisuals(res: BattleActionResult): void {
-    showBanner(res.actionName, res.didBreak ? 'break' : res.didResonance ? 'resonance' : res.tone === 'warn' ? 'warn' : 'neutral');
+    if (res.phaseChanged) {
+      soundEngine.playResonanceAwaken();
+      stage.focusCamera('enemy');
+    }
+    showBanner(res.phaseChanged ? 'The bronze splits open. Embers bleed through!' : res.actionName, res.didBreak ? 'break' : res.didResonance ? 'resonance' : res.tone === 'warn' ? 'warn' : 'neutral');
 
     for (const ev of res.events) {
+      if (ev.defeated) continue;
       if (ev.kind === 'break') {
         soundEngine.playBreakShatter();
         stage.spawnBurst(ev.targetId, 'break');
         stage.flashHit(ev.targetId, 110, 0.45);
-        spawnFloatText(ev.targetId, 'BREAK!', 'break');
+        spawnFloatText(ev.targetId, ev.label ?? 'BREAK!', 'break');
       } else if (ev.kind === 'heal') {
         soundEngine.playHeal();
         stage.spawnBurst(ev.targetId, 'heal');
@@ -490,6 +641,7 @@ export async function mountBattleScreen(
       } else if (ev.kind === 'damage' || ev.kind === 'weak') {
         soundEngine.playSlash();
         stage.spawnBurst(ev.targetId, res.element === 'item' ? 'bell' : res.element);
+        if (getCombatant(state, ev.targetId)?.side === 'enemy') stage.playOnce(ev.targetId, 'hurt');
         stage.flashHit(ev.targetId, ev.kind === 'weak' ? 75 : 48, ev.kind === 'weak' ? 0.28 : 0.16);
         const tag = ev.label ? ` ${ev.label}` : '';
         spawnFloatText(ev.targetId, `${ev.amount}${tag}`, ev.kind === 'weak' ? 'weak' : 'damage');
@@ -499,6 +651,8 @@ export async function mountBattleScreen(
 
   async function finishTurnAndAdvance(): Promise<void> {
     await wait(520);
+    if (state.enemies.some((e) => e.isBoss && !e.alive)) await wait(1700);
+    else if (state.phase === 'victory') await wait(800);
     hideBanner();
     stage.focusCamera('wide');
 
@@ -539,16 +693,20 @@ export async function mountBattleScreen(
     renderCommands();
     soundEngine.playResonanceAwaken();
     stage.focusCamera('resonance');
-    stage.playAnim(actorId, 'cast', true);
+    stage.playOnce(actorId, 'special', 'ready');
     stage.spawnBurst(actorId, 'resonance');
     const res = triggerResonance(state, actorId);
     if (res) applyResultVisuals(res);
     await wait(1150);
     hideBanner();
     stage.focusCamera('wide');
-    stage.playAnim(actorId, 'ready');
     state.phase = 'command';
     renderAll();
+  }
+
+  function restAnim(id: string): string {
+    const c = getCombatant(state, id);
+    return c && c.hp < c.maxHp * 0.3 ? 'low_health' : 'idle';
   }
 
   async function runPlayerSkill(skillId: string): Promise<void> {
@@ -558,16 +716,29 @@ export async function mountBattleScreen(
     renderCommands();
     ensureValidTarget();
 
-    const grades = await runTimingPrompt('TIMED STRIKE — SPACE / TAP', skillId === 'bronze_guard' || skillId === 'resonance_mend' || skillId === 'vanguard_rally' ? 0 : 2, 'attack');
-    stage.focusCamera('enemy');
-    stage.lungeActor(actor.id, 1, 1.5);
-    stage.playAnim(actor.id, skillId === 'bronze_guard' || skillId === 'resonance_mend' ? 'cast' : 'attack_chain', true);
+    const skill = SKILLS[skillId];
+    const support = skill.target === 'ally_all' || skill.target === 'self';
+    stage.playAnim(actor.id, 'ready', true);
+    const grades = await runTimingPrompt('Strike when the rings meet', skill.timedHits, 'attack');
+    if (support) {
+      stage.playAnim(actor.id, 'cast', true);
+      await wait(260);
+    } else {
+      stage.focusCamera('enemy');
+      const strikers = skill.isCombined ? state.allies : [actor];
+      for (const a of strikers) {
+        stage.playOnce(a.id, skill.resonanceOnly ? 'special' : 'attack_chain', restAnim(a.id));
+        stage.lungeActor(a.id, 1, 1.5);
+      }
+      // Land the hit on the swing, not on its first frame
+      await wait(skill.resonanceOnly ? 420 : 240);
+    }
 
     const res = executeSkill(state, actor.id, skillId, selectedTargetId, grades);
     if (res) applyResultVisuals(res);
     renderAll();
     await wait(650);
-    stage.playAnim(actor.id, actor.hp < actor.maxHp * 0.3 ? 'low_health' : 'idle');
+    stage.playAnim(actor.id, restAnim(actor.id));
     await finishTurnAndAdvance();
   }
 
@@ -593,25 +764,42 @@ export async function mountBattleScreen(
     const res = executeItem(state, actor.id, itemId, targetId);
     if (res) applyResultVisuals(res);
     renderAll();
+    await wait(500);
+    stage.playAnim(actor.id, restAnim(actor.id));
     await finishTurnAndAdvance();
   }
 
   async function runEnemyTurn(enemyId: string): Promise<void> {
     const enemy = getCombatant(state, enemyId);
     if (!enemy) return;
-    showBanner(`${enemy.name} winds up!`, 'warn');
-    stage.focusCamera('hero');
-    stage.lungeActor(enemy.id, -1, 1.45);
-    await wait(320);
+    if (isChargeTurn(enemy)) {
+      stage.focusCamera('enemy');
+      stage.playOnce(enemy.id, 'charge', 'charge');
+      const res = executeEnemyTurn(state, enemy.id);
+      if (res) applyResultVisuals(res);
+      renderAll();
+      await wait(900);
+      await finishTurnAndAdvance();
+      return;
+    }
 
-    const guardGrades = await runTimingPrompt('GUARD — SPACE / TAP', 1, 'guard');
+    showBanner(enemy.chargingTelegraph ? `${NAMES.enemyMoves.greatHush}! Brace yourselves!` : `${enemy.name} winds up!`, 'warn');
+    stage.focusCamera('hero');
+    await wait(320);
+    for (const a of state.allies) stage.playAnim(a.id, 'guard', true);
+    const guardGrades = await runTimingPrompt('Guard when the rings meet', 1, 'guard');
     const grade = guardGrades[0] ?? 'miss';
+    stage.playOnce(enemy.id, 'attack', 'idle');
+    stage.lungeActor(enemy.id, -1, 1.45);
+    await wait(220);
     const res = executeEnemyTurn(state, enemy.id, grade);
     if (res) {
       applyResultVisuals(res);
-      const hitEv = res.events[0];
-      if (hitEv) {
-        stage.playAnim(hitEv.targetId, grade !== 'miss' ? 'guard' : 'hurt', true);
+      const hit = new Set(res.events.filter((e) => e.kind === 'damage').map((e) => e.targetId));
+      for (const a of state.allies) {
+        if (!hit.has(a.id)) stage.playAnim(a.id, restAnim(a.id));
+        else if (grade === 'miss') stage.playOnce(a.id, 'hurt', restAnim(a.id));
+        else stage.playOnce(a.id, 'guard', restAnim(a.id));
       }
     }
     renderAll();
@@ -620,13 +808,16 @@ export async function mountBattleScreen(
 
   function renderResultOverlay(): void {
     resultOverlayEl.classList.remove('hidden');
-    if (state.phase === 'victory') {
+    renderParty();
+    const won = state.phase === 'victory';
+    if (won) {
       soundEngine.playVictory();
+      for (const a of state.allies) stage.playAnim(a.id, 'victory', true);
       const lvHtml = state.levelUps
         .map(
           (l) => `
         <div class="levelup-card">
-          <strong>${l.heroName} → Lv.${l.newLevel}!</strong>
+          <strong>${l.heroName} reached Lv.${l.newLevel}</strong>
           <span>HP +${l.hpGain} · SP +${l.spGain} · ATK +${l.atkGain} · DEF +${l.defGain} · SPD +${l.spdGain}</span>
         </div>`,
         )
@@ -634,63 +825,68 @@ export async function mountBattleScreen(
       resultOverlayEl.innerHTML = `
         <div class="result-modal">
           <h2>Victory</h2>
-          <p>The Hush retreats from the canal quay. Gained <strong>${state.xpEarned} XP</strong>.</p>
+          <p>${ENCOUNTERS[state.encounterId].victoryText}<br /><strong>+${state.xpEarned} XP</strong></p>
           ${lvHtml}
-          <div class="result-actions">
-            <button class="btn btn-primary" id="btn-replay">Fight Again</button>
-            <a href="#/" class="btn">Return to Town</a>
-          </div>
+          <div class="result-actions"><button class="btn btn-primary btn-lg" id="btn-leave">${options.exitLabel ?? 'Continue'}</button></div>
         </div>
       `;
     } else {
       resultOverlayEl.innerHTML = `
         <div class="result-modal defeat">
           <h2>Silenced</h2>
-          <p>The Seventh Bell stayed quiet…</p>
+          <p>The quiet closes over you. It doesn't have to stay that way.</p>
           <div class="result-actions">
-            <button class="btn btn-primary" id="btn-replay">Retry Battle</button>
-            <a href="#/" class="btn">Return to Town</a>
+            <button class="btn btn-primary btn-lg" id="btn-retry">Try Again</button>
+            <button class="btn btn-lg" id="btn-leave">Regroup in Town</button>
           </div>
         </div>
       `;
     }
-
-    resultOverlayEl.querySelector('#btn-replay')?.addEventListener('click', () => {
-      stage.dispose();
-      soundEngine.stopMusic();
-      void mountBattleScreen(container, options);
-    });
-
-    if (options.onExit) {
-      const returnLink = resultOverlayEl.querySelector('a[href="#/"]');
-      if (returnLink) {
-        returnLink.textContent = state.phase === 'victory' ? 'Continue Exploring' : 'Retreat to Town';
-        returnLink.addEventListener('click', (e) => {
-          e.preventDefault();
-          stage.dispose();
-          soundEngine.stopMusic();
-          options.onExit!(state.phase === 'victory');
-        });
-      }
-    }
+    resultOverlayEl.querySelector('#btn-retry')?.addEventListener('click', () => options.onRetry());
+    resultOverlayEl.querySelector('#btn-leave')?.addEventListener('click', () => leave(won ? 'victory' : 'defeat'));
+    menuNav.focusFirst();
   }
 
-  // Keep enemy nameplates anchored smoothly while camera breathes
-  let plateRaf = 0;
-  const syncPlates = () => {
-    renderEnemyPlates();
-    plateRaf = requestAnimationFrame(syncPlates);
-  };
-  renderAll();
-  plateRaf = requestAnimationFrame(syncPlates);
-
-  window.addEventListener(
-    'beforeunload',
-    () => {
-      cancelAnimationFrame(plateRaf);
-      soundEngine.stopMusic();
-      stage.dispose();
+  const menuNav = attachMenuNav({
+    getRoot: () => {
+      if (!resultOverlayEl.classList.contains('hidden')) return resultOverlayEl;
+      return state.phase === 'command' ? cmdPanelEl : null;
     },
-    { once: true },
+    onBack: goBack,
+    onConfirm: () => {
+      if (!timingPress) return false;
+      timingPress();
+      return true;
+    },
+    signal,
+  });
+
+  // Tab cycles targets; tapping an enemy's sprite selects it too
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Tab' || state.phase !== 'command') return;
+      e.preventDefault();
+      const alive = state.enemies.filter((x) => x.alive);
+      const i = alive.findIndex((x) => x.id === selectedTargetId);
+      selectTarget(alive[(i + 1) % alive.length].id);
+    },
+    { signal },
   );
+  canvas.addEventListener('click', (e) => {
+    const id = stage.enemyAt(e.clientX, e.clientY);
+    if (id) selectTarget(id);
+  });
+
+  // Plates follow the camera; the view makes room for the HUD
+  let plateRaf = 0;
+  const follow = () => {
+    // Only the resting HUD counts, so opening a skill list doesn't shove the camera around
+    if (!cmdPanelEl.classList.contains('is-list')) stage.setHudInset(window.innerHeight - bottomEl.offsetTop);
+    positionPlates();
+    plateRaf = requestAnimationFrame(follow);
+  };
+  signal.addEventListener('abort', () => cancelAnimationFrame(plateRaf));
+  renderAll();
+  follow();
 }

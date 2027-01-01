@@ -20,6 +20,8 @@ export interface SpriteAtlasMeta {
   sheet: string;
   cellWidth: number;
   cellHeight: number;
+  /** Cell height the actor's world size refers to, when the cell has extra headroom. */
+  unitHeight?: number;
   anchorX: number;
   anchorY: number;
   animations: Record<string, SpriteAnimationMeta>;
@@ -51,3 +53,16 @@ export interface EnemyData {
   speed: number;
   guardMax: number;
 }
+
+export type HeroId = 'rowan' | 'tamsin';
+
+/** Hero progress that persists between battles and in save files. */
+export interface HeroProgress {
+  level: number;
+  xp: number;
+  hp: number;
+  sp: number;
+  resonance: number;
+}
+
+export type PartyState = Record<HeroId, HeroProgress>;

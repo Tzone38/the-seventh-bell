@@ -1,3 +1,4 @@
+import { createParty } from '../party';
 import type { WorldState } from './types';
 
 const SAVE_KEY = 'the_seventh_bell_autosave_v1';
@@ -29,6 +30,8 @@ export function createDefaultWorldState(): WorldState {
     defeatedEnemies: [],
     discoveredHiddenGrove: false,
     metTamsin: false,
+    hasBelfryKey: false,
+    party: createParty(),
     bellSequence: [],
     puzzleSolved: false,
     tutorialsShown: [],

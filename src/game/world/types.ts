@@ -1,3 +1,6 @@
+import type { EncounterId } from '../battle/types';
+import type { PartyState } from '../types';
+
 export type ZoneId = 'town' | 'interior_shop' | 'interior_inn' | 'forest' | 'hidden_grove' | 'dungeon';
 
 export interface DialogueLine {
@@ -12,9 +15,10 @@ export interface NpcDef {
   role: string;
   x: number;
   z: number;
-  coatColor: string;
-  accentColor: string;
-  hairColor: string;
+  /** Defaults to the townsfolk sheet named after the id. */
+  spriteUrl?: string;
+  /** World height of the sprite cell. */
+  height?: number;
   portrait?: string;
   isShop?: boolean;
   isInn?: boolean;
@@ -22,6 +26,9 @@ export interface NpcDef {
   lines: DialogueLine[];
   questActiveLines?: DialogueLine[];
   questCompleteLines?: DialogueLine[];
+  questDoneLines?: DialogueLine[];
+  /** Leaves the room and follows Rowan after the first conversation. */
+  joinsParty?: boolean;
   postBossLines?: DialogueLine[];
 }
 
@@ -36,6 +43,9 @@ export interface PortalDef {
   spawnZ: number;
   hidden?: boolean;
   requiresPuzzle?: boolean;
+  /** Story gate: what the player needs before this portal opens. */
+  requires?: 'tamsin' | 'belfry_key';
+  lockedLines?: DialogueLine[];
 }
 
 export interface ChestDef {
@@ -58,9 +68,13 @@ export interface PatrolEnemyDef {
   patrolAxis: 'x' | 'z';
   patrolRange: number;
   speed: number;
+  encounter: EncounterId;
+  atlasUrl: string;
   tintHex?: string;
   scale?: number;
   rewardCoins: number;
+  /** Defeating this patrol yields the key to the dungeon. */
+  dropsKey?: boolean;
 }
 
 export interface BellSwitchDef {
@@ -106,6 +120,8 @@ export interface WorldState {
   defeatedEnemies: string[];
   discoveredHiddenGrove: boolean;
   metTamsin: boolean;
+  hasBelfryKey: boolean;
+  party: PartyState;
   bellSequence: Array<'low' | 'mid' | 'high'>;
   puzzleSolved: boolean;
   tutorialsShown: string[];

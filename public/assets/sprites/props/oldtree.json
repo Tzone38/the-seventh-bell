@@ -1,0 +1,23 @@
+{
+  "id": "prop_oldtree",
+  "sheet": "/assets/sprites/props/oldtree.png",
+  "cellWidth": 256,
+  "cellHeight": 256,
+  "anchorX": 128,
+  "anchorY": 248,
+  "animations": {
+    "idle": {
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 167
+        }
+      ]
+    }
+  }
+}

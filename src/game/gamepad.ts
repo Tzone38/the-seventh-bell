@@ -40,3 +40,28 @@ export function pollGamepad(): GamepadSnapshot {
 
   return { x, y, confirmPressed, cancelPressed };
 }
+
+export type NavDirection = 'up' | 'down' | 'left' | 'right';
+
+let navHeld: NavDirection | null = null;
+let navRepeatAt = 0;
+
+/** Turns the stick / D-pad into discrete menu steps with hold-to-repeat. */
+export function navStep(snap: GamepadSnapshot, now: number): NavDirection | null {
+  const dir: NavDirection | null =
+    Math.max(Math.abs(snap.x), Math.abs(snap.y)) < 0.5
+      ? null
+      : Math.abs(snap.x) > Math.abs(snap.y)
+        ? snap.x < 0 ? 'left' : 'right'
+        : snap.y < 0 ? 'up' : 'down';
+  if (dir !== navHeld) {
+    navHeld = dir;
+    navRepeatAt = now + 380;
+    return dir;
+  }
+  if (dir && now >= navRepeatAt) {
+    navRepeatAt = now + 130;
+    return dir;
+  }
+  return null;
+}

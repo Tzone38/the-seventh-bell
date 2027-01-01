@@ -1,8 +1,9 @@
 import { NAMES } from '../config/names';
+import { portrait } from './entities';
 import type { ZoneDef, ZoneId } from '../game/world/types';
 
 export const SHOP_CATALOG = [
-  { id: 'amber_draught', name: NAMES.items.amberDraught, price: 30, desc: 'Restores 115 HP to one ally.' },
+  { id: 'amber_draught', name: NAMES.items.amberDraught, price: 30, desc: 'Restores 115 HP. Revives a fallen hero.' },
   { id: 'resin_tonic', name: NAMES.items.resinTonic, price: 35, desc: 'Restores 35 SP to one ally.' },
   { id: 'tuning_fork', name: NAMES.items.tuningFork, price: 50, desc: '+45 Resonance & clears Echo.' },
 ] as const;
@@ -34,15 +35,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Canal Ferry',
         x: -7.6,
         z: 2.35,
-        coatColor: '#364d59',
-        accentColor: '#b39356',
-        hairColor: '#5c4b42',
         lines: [
           { speaker: NAMES.npcs.maren, text: "Oars stay tied tonight, Rowan. Tide's flat as glass even in the pouring rain." },
           { speaker: NAMES.npcs.maren, text: "Funny thing… I keep setting an extra lantern out for the barge from down-river. Can't remember which village it hailed from." },
         ],
         postBossLines: [
-          { speaker: NAMES.npcs.maren, text: 'Hear that? The water remembers how to ripple again. Alderfen… yes. I remember Alderfen!' },
+          { speaker: NAMES.npcs.maren, text: `Hear that? The water remembers how to ripple again. And the barge, the one from down-river… ${NAMES.places.vanishedVillage}. It was from ${NAMES.places.vanishedVillage}!` },
         ],
       },
       {
@@ -51,13 +49,13 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Bookbinder',
         x: -5.4,
         z: 0.55,
-        coatColor: '#4c3e52',
-        accentColor: '#d9c7ad',
-        hairColor: '#8d8b8e',
         lines: [
           { speaker: NAMES.npcs.tobias, text: 'Half the maps in my ledger have blank marshes where roads ought to be.' },
-          { speaker: NAMES.heroes.rowan.short, text: `${NAMES.places.vanishedVillage} was right there, east of the bridge. With the willow mill.` },
+          { speaker: NAMES.heroes.rowan.full, portrait: portrait('rowan', 'worried'), text: `${NAMES.places.vanishedVillage} was right there, east of the bridge. With the willow mill.` },
           { speaker: NAMES.npcs.tobias, text: 'You say that with such certainty, lad. Gives me gooseflesh.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.tobias, text: `The ink came back! Look: ${NAMES.places.vanishedVillage}, willow mill and all, in my own handwriting.` },
         ],
       },
       {
@@ -66,12 +64,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Herbalist',
         x: -3.2,
         z: 2.45,
-        coatColor: '#2f4f42',
-        accentColor: '#c98847',
-        hairColor: '#733b2d',
         lines: [
           { speaker: NAMES.npcs.brenna, text: 'If you’re heading into Lanternhollow, buy an Amber Draught from Old Harrow first.' },
           { speaker: NAMES.npcs.brenna, text: 'And if something brass starts rattling in the dark—hit it with a bell tone or fire!' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.brenna, text: 'The rosemary stood up straight the moment it rang. Half the town is asking after cousins down-river. Real cousins!' },
         ],
       },
       {
@@ -80,12 +78,13 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Watchful Child',
         x: -0.9,
         z: 2.75,
-        coatColor: '#693c47',
-        accentColor: '#e8d6a8',
-        hairColor: '#4a3327',
+        height: 1.55,
         lines: [
           { speaker: NAMES.npcs.nora, text: 'The cat on the curb hates the silent tower. She only blinks when you ring your belt bell.' },
           { speaker: NAMES.npcs.nora, text: "Are you gonna wake up the big bell? I'll cover my ears if you promise it's loud." },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.nora, text: 'It WAS loud! The cat blinked three whole times. Do it again tomorrow?' },
         ],
       },
       {
@@ -94,12 +93,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Old Bell-Ringer',
         x: 2.95,
         z: 0.65,
-        coatColor: '#2f313e',
-        accentColor: '#b39356',
-        hairColor: '#b8b5ad',
         lines: [
           { speaker: NAMES.npcs.gideon, text: 'Six bells sing in the valley. The Seventh above us has been dumb for three winters.' },
-          { speaker: NAMES.npcs.gideon, text: 'When you climb the Belfry, listen to pitch—Low, then Mid, then High. Bronze remembers its own order.' },
+          { speaker: NAMES.npcs.gideon, text: 'When you climb the Belfry, listen before you strike. Lowest voice first, then climb. Bronze remembers its own order.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.gideon, text: 'Seven voices. I had forgotten the chord was ever incomplete. Thank you, apprentice. No. Thank you, bellmaker.' },
         ],
       },
       {
@@ -108,12 +107,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Netmaker',
         x: 3.9,
         z: 2.55,
-        coatColor: '#3b4a5e',
-        accentColor: '#a67b5b',
-        hairColor: '#2c2526',
         lines: [
           { speaker: NAMES.npcs.sela, text: 'Caught a piece of cracked bronze in my river net. Not a fish, mind you—just a cold humming plate.' },
           { speaker: NAMES.npcs.sela, text: 'Check behind the mossy pines on the east path if you have a lantern. Something old sank out there.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.sela, text: 'That cold plate in my net went warm at dawn. I am keeping it. It hums when the baby cries.' },
         ],
       },
       {
@@ -122,12 +121,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Town Watch',
         x: 6.1,
         z: 0.55,
-        coatColor: '#334154',
-        accentColor: '#c94d3b',
-        hairColor: '#3d332e',
         lines: [
           { speaker: NAMES.npcs.edric, text: 'A lancer in a torn army cloak slipped into The Quiet Oar an hour ago. No trouble, just… quiet.' },
-          { speaker: NAMES.npcs.edric, text: 'If you step past the east gate into the forest, sneak behind those clappers—gets you the first swing.' },
+          { speaker: NAMES.npcs.edric, text: 'If you step past the east gate into the forest, sneak up behind whatever you find. Gets you the first swing.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.edric, text: 'Your lancer friend can walk the front street now. I tore up the notice myself.' },
         ],
       },
       {
@@ -136,12 +135,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Lamplighter',
         x: 8.2,
         z: 2.25,
-        coatColor: '#4b3f35',
-        accentColor: '#f4c86a',
-        hairColor: '#69625d',
         lines: [
           { speaker: NAMES.npcs.osric, text: "Oil burns twice as fast since the Hush rolled in. I'm practically racing the dark." },
           { speaker: NAMES.npcs.osric, text: "Keep this between us—I swear the tower's shadow leaned toward the bridge last night." },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.osric, text: 'First morning in three years I get to put the lamps out instead of lighting more of them.' },
         ],
       },
     ],
@@ -174,7 +173,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         radius: 1.15,
         targetZone: 'dungeon',
         spawnX: 0,
-        spawnZ: 3.1,
+        spawnZ: 2.6,
+        requires: 'belfry_key',
+        lockedLines: [
+          { speaker: NAMES.places.dungeon, text: 'The tower door is bolted with cold bronze. The keyhole is furred with moss and old rain.' },
+          { speaker: NAMES.heroes.rowan.full, portrait: portrait('rowan', 'worried'), text: `The ringers lost the ${NAMES.quests.belfryKey} somewhere on ${NAMES.places.forest}. I can hear it humming from here.` },
+        ],
       },
       {
         id: 'to_forest',
@@ -185,6 +189,10 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         targetZone: 'forest',
         spawnX: -9.2,
         spawnZ: 1.0,
+        requires: 'tamsin',
+        lockedLines: [
+          { speaker: NAMES.heroes.rowan.full, portrait: portrait('rowan', 'worried'), text: `Alone, in the dark, with things made of bronze out there? No. Tamsin said she'd wait at ${NAMES.places.interiorInn}.` },
+        ],
       },
     ],
     chests: [],
@@ -217,9 +225,6 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Bell-Smith & Merchant',
         x: -1.2,
         z: -0.55,
-        coatColor: '#5c3c28',
-        accentColor: '#e0c27d',
-        hairColor: '#c2bdb5',
         isShop: true,
         isQuestGiver: true,
         lines: [
@@ -229,8 +234,14 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         questActiveLines: [
           { speaker: NAMES.npcs.harrow, text: `Any luck finding the ${NAMES.quests.clapperItem} along ${NAMES.places.forest}? Check near the eastern lantern chest.` },
         ],
+        questDoneLines: [
+          { speaker: NAMES.npcs.harrow, text: 'There they are! What will it be? Everything on the counter is dry, which is more than I can say for you.' },
+        ],
         questCompleteLines: [
           { speaker: NAMES.npcs.harrow, text: 'Ha! Still rings true as the day I cast it! Here—120 coins and a fresh Tuning Fork. Ring that tower bell for me.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.harrow, text: `Heard it through the shutters and wept on the good brass. My brother keeps a forge in ${NAMES.places.vanishedVillage}. I have a brother!` },
         ],
       },
     ],
@@ -276,12 +287,12 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Innkeeper (Free Rest)',
         x: 2.4,
         z: -0.65,
-        coatColor: '#3f4f4c',
-        accentColor: '#d9c7ad',
-        hairColor: '#5c4134',
         isInn: true,
         lines: [
           { speaker: NAMES.npcs.innkeeper, text: 'Rain makes the floorboards sing. Sit by the stove—warm tea and a dry bench are on the house.' },
+        ],
+        postBossLines: [
+          { speaker: NAMES.npcs.innkeeper, text: `${NAMES.places.vanishedVillage} regulars had their own mugs, you know. They were behind the bar this whole time.` },
         ],
       },
       {
@@ -290,15 +301,14 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: NAMES.heroes.tamsin.role,
         x: -2.5,
         z: 0.15,
-        coatColor: '#2f4842',
-        accentColor: '#9e3e4b',
-        hairColor: '#2a2f3a',
-        portrait: './assets/sprites/tamsin/portraits/neutral.png',
+        spriteUrl: '/assets/sprites/tamsin/field.json',
+        joinsParty: true,
         lines: [
-          { speaker: NAMES.heroes.tamsin.full, text: "Easy with that brass charm, bell-boy. You're the only fool in town looking at me like I'm real." },
-          { speaker: NAMES.heroes.rowan.full, text: `You're wearing an east-road cloak. You came past ${NAMES.places.vanishedVillage}.`, portrait: './assets/sprites/rowan/portraits/neutral.png' },
-          { speaker: NAMES.heroes.tamsin.full, text: '…So you remember it too. The willow mill. The green bridge. Everyone else swears I lost my mind with my regiment.' },
-          { speaker: NAMES.heroes.tamsin.full, text: `Fine. If ${NAMES.places.dungeon} ate that village, I'm climbing up with you to kick its teeth in. Try not to trip on your scarf.` },
+          { speaker: NAMES.heroes.tamsin.full, portrait: portrait('tamsin', 'neutral'), text: "Took your time, bell-boy. I've been nursing one cup of tea and two dozen suspicious looks." },
+          { speaker: NAMES.heroes.rowan.full, portrait: portrait('rowan', 'worried'), text: `I asked around. Nobody remembers ${NAMES.places.vanishedVillage}. Not the mill, not the green bridge. Nobody.` },
+          { speaker: NAMES.heroes.tamsin.full, portrait: portrait('tamsin', 'worried'), text: 'I told my captain the same thing. He wrote me down as a deserter and told me to get some sleep.' },
+          { speaker: NAMES.heroes.rowan.full, portrait: portrait('rowan', 'determined'), text: `${NAMES.places.dungeon} is locked, and its key went missing along ${NAMES.places.forest}. Whatever is rattling around out there has it.` },
+          { speaker: NAMES.heroes.tamsin.full, portrait: portrait('tamsin', 'determined'), text: "Then we take the east gate, get your key, and kick that tower's teeth in. Try not to trip on your scarf." },
         ],
       },
     ],
@@ -374,8 +384,8 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
       },
       {
         id: 'chest_missing_clapper',
-        x: 8.6,
-        z: 0.85,
+        x: 9.6,
+        z: 0.9,
         label: 'Lost Bell-Satchel',
         questItem: 'clapper',
         coins: 30,
@@ -384,26 +394,57 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
     ],
     enemies: [
       {
-        id: 'patrol_mire_1',
-        name: NAMES.enemies.mireClapper,
-        x: -1.5,
-        z: 1.15,
+        id: 'patrol_moths',
+        name: NAMES.enemies.lanternMoth,
+        x: -5.2,
+        z: 1.5,
         patrolAxis: 'x',
-        patrolRange: 2.6,
+        patrolRange: 1.7,
+        speed: 1.0,
+        encounter: 'moths',
+        atlasUrl: '/assets/sprites/gloom_moth/battle.json',
+        scale: 0.85,
+        rewardCoins: 35,
+      },
+      {
+        id: 'patrol_hound',
+        name: NAMES.enemies.hushHound,
+        x: -0.6,
+        z: 0.6,
+        patrolAxis: 'z',
+        patrolRange: 1.7,
         speed: 1.25,
+        encounter: 'hound_moth',
+        atlasUrl: '/assets/sprites/silenced_hound/battle.json',
+        scale: 0.85,
+        rewardCoins: 45,
+      },
+      {
+        id: 'patrol_mire',
+        name: NAMES.enemies.mireClapper,
+        x: 3.4,
+        z: 1.1,
+        patrolAxis: 'x',
+        patrolRange: 1.5,
+        speed: 0.9,
+        encounter: 'mire_hound',
+        atlasUrl: '/assets/sprites/mire_clapper/battle.json',
         rewardCoins: 55,
       },
       {
-        id: 'patrol_mire_2',
+        id: 'patrol_carillon',
         name: NAMES.enemies.mireClapperElite,
-        x: 5.2,
-        z: 0.45,
+        x: 7.3,
+        z: 0.4,
         patrolAxis: 'z',
-        patrolRange: 1.65,
-        speed: 1.05,
-        tintHex: '#a6b9e0',
-        scale: 1.1,
+        patrolRange: 1.5,
+        speed: 0.9,
+        encounter: 'carillon',
+        atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+        tintHex: '#b4c6ee',
+        scale: 1.12,
         rewardCoins: 85,
+        dropsKey: true,
       },
     ],
   },
@@ -434,11 +475,10 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Ancient Inscription',
         x: -2.2,
         z: -0.9,
-        coatColor: '#497a6e',
-        accentColor: '#c7d6ee',
-        hairColor: '#2d4f49',
+        spriteUrl: '/assets/sprites/props/stone.json',
+        height: 2.1,
         lines: [
-          { speaker: 'Carved Epitaph', text: '"Seven cast against the quiet. When the seventh forgets its pitch, strike Low, then Mid, then High."' },
+          { speaker: 'Carved Epitaph', text: '"Seven cast against the quiet. When the seventh forgets its pitch, strike the lowest voice first and climb."' },
         ],
       },
     ],
@@ -495,18 +535,17 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         role: 'Tower Clue',
         x: -4.2,
         z: 1.5,
-        coatColor: '#6a5a3e',
-        accentColor: '#e0c27d',
-        hairColor: '#4a3d2b',
+        spriteUrl: '/assets/sprites/props/stone.json',
+        height: 1.7,
         lines: [
-          { speaker: 'Bronze Plaque', text: '“Wake the seal in rising song: I. Deep Bronze (Low), II. Pale Silver (Mid), III. Bright Amber (High).”' },
+          { speaker: 'Bronze Plaque', text: '“Wake the seal in rising song. Deep bronze lays the floor, pale silver climbs the stair, bright amber opens the sky.”' },
         ],
       },
     ],
     bellSwitches: [
-      { id: 'mid', label: 'Mid Silver Bell', x: -3.2, z: -0.45, freqHz: 392.0, color: '#c7d6ee' },
-      { id: 'high', label: 'High Amber Bell', x: 0.0, z: -1.15, freqHz: 523.25, color: '#f4c86a' },
-      { id: 'low', label: 'Low Bronze Bell', x: 3.2, z: -0.45, freqHz: 261.63, color: '#9c814e' },
+      { id: 'mid', label: 'Silver Bell', x: -3.2, z: -0.45, freqHz: 392.0, color: '#c7d6ee' },
+      { id: 'high', label: 'Amber Bell', x: 0.0, z: -1.15, freqHz: 523.25, color: '#f4c86a' },
+      { id: 'low', label: 'Bronze Bell', x: 3.2, z: -0.45, freqHz: 261.63, color: '#9c814e' },
     ],
     portals: [
       {
@@ -521,7 +560,7 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
       },
       {
         id: 'to_boss_preview',
-        label: `▲ Belfry Summit (Step 5 Boss)`,
+        label: '▲ Belfry Summit',
         x: 0,
         z: -2.5,
         radius: 1.3,
@@ -543,6 +582,20 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         dialogue: `Found 60 coins and 2× ${NAMES.items.resinTonic}!`,
       },
     ],
-    enemies: [],
+    enemies: [
+      {
+        id: 'patrol_belfry',
+        name: NAMES.enemies.hushHound,
+        x: 3.9,
+        z: 1.9,
+        patrolAxis: 'x',
+        patrolRange: 1.2,
+        speed: 1.1,
+        encounter: 'belfry',
+        atlasUrl: '/assets/sprites/silenced_hound/battle.json',
+        scale: 0.85,
+        rewardCoins: 50,
+      },
+    ],
   },
 };

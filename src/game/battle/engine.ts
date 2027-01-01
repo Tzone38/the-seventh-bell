@@ -1,11 +1,16 @@
 import { NAMES } from '../../config/names';
 import { ITEMS, SKILLS } from '../../data/skills';
+import { ENCOUNTERS, ENEMY_TEMPLATES } from '../../data/encounters';
+import { HERO_GROWTH, XP_PER_LEVEL, statsForLevel } from '../party';
+import type { HeroId, HeroProgress, PartyState } from '../types';
 import type {
   ActiveStatus,
   BattleActionResult,
   BattleState,
   CombatantState,
   DamageEvent,
+  EncounterId,
+  EnemyMove,
   LevelUpGain,
   SkillDef,
   StatusId,
@@ -13,23 +18,31 @@ import type {
 } from './types';
 
 const TURN_THRESHOLD = 100;
+/** Vesper takes this many normal turns between GREAT HUSH charges. */
+const BOSS_TURNS_BETWEEN_CHARGES = 2;
 
-export function createInitialBattleState(firstStrikeBonus = false, isBoss = false): BattleState {
-  const rowan: CombatantState = {
-    id: 'rowan',
-    templateId: 'rowan',
-    name: NAMES.heroes.rowan.full,
+const LEVEL_UP_RESTORE = 0.35;
+
+export interface BattleSetup {
+  encounterId: EncounterId;
+  party: PartyState;
+  inventory: Record<string, number>;
+  firstStrikeBonus?: boolean;
+}
+
+function createHero(id: HeroId, progress: HeroProgress, timelinePos: number): CombatantState {
+  const stats = statsForLevel(id, progress.level);
+  return {
+    id,
+    templateId: id,
+    name: NAMES.heroes[id].full,
     side: 'ally',
-    level: isBoss ? 3 : 1,
-    xp: 0,
-    maxHp: isBoss ? 310 : 240,
-    hp: isBoss ? 310 : 240,
-    maxSp: isBoss ? 85 : 65,
-    sp: isBoss ? 85 : 65,
-    atk: isBoss ? 46 : 34,
-    def: isBoss ? 20 : 16,
-    speed: 18,
-    resonance: isBoss ? 60 : 40,
+    level: progress.level,
+    xp: progress.xp,
+    ...stats,
+    hp: Math.min(stats.maxHp, Math.max(1, progress.hp)),
+    sp: Math.min(stats.maxSp, progress.sp),
+    resonance: progress.resonance,
     resonanceTurns: 0,
     transformed: false,
     guardMax: 0,
@@ -37,163 +50,76 @@ export function createInitialBattleState(firstStrikeBonus = false, isBoss = fals
     broken: false,
     weaknesses: [],
     revealedWeaknesses: [],
-    timelinePos: firstStrikeBonus ? 0 : 28,
+    timelinePos,
     statuses: [],
     alive: true,
-    portraitUrl: '/assets/sprites/rowan/portraits/neutral.png',
-    atlasUrl: '/assets/sprites/rowan/battle.json',
+    portraitUrl: `/assets/sprites/${id}/portraits/neutral.png`,
+    atlasUrl: `/assets/sprites/${id}/battle.json`,
     scale: 1.0,
   };
+}
 
-  const tamsin: CombatantState = {
-    id: 'tamsin',
-    templateId: 'tamsin',
-    name: NAMES.heroes.tamsin.full,
-    side: 'ally',
-    level: isBoss ? 3 : 1,
+function createEnemy(templateId: string, index: number, timelinePos: number): CombatantState {
+  const t = ENEMY_TEMPLATES[templateId];
+  return {
+    id: `enemy_${index}_${t.id}`,
+    templateId: t.id,
+    name: t.name,
+    side: 'enemy',
+    level: t.level,
     xp: 0,
-    maxHp: isBoss ? 280 : 215,
-    hp: isBoss ? 280 : 215,
-    maxSp: isBoss ? 90 : 70,
-    sp: isBoss ? 90 : 70,
-    atk: isBoss ? 50 : 38,
-    def: isBoss ? 18 : 14,
-    speed: 21,
-    resonance: isBoss ? 55 : 35,
+    maxHp: t.maxHp,
+    hp: t.maxHp,
+    maxSp: 0,
+    sp: 0,
+    atk: t.atk,
+    def: t.def,
+    speed: t.speed,
+    resonance: 0,
     resonanceTurns: 0,
     transformed: false,
-    guardMax: 0,
-    guard: 0,
+    guardMax: t.guardMax,
+    guard: t.guardMax,
     broken: false,
-    weaknesses: [],
+    weaknesses: [...t.weaknesses],
     revealedWeaknesses: [],
-    timelinePos: firstStrikeBonus ? 14 : 18,
+    timelinePos,
     statuses: [],
     alive: true,
-    portraitUrl: '/assets/sprites/tamsin/portraits/neutral.png',
-    atlasUrl: '/assets/sprites/tamsin/battle.json',
-    scale: 1.0,
+    portraitUrl: '',
+    atlasUrl: t.atlasUrl,
+    phase2AtlasUrl: t.phase2AtlasUrl,
+    scale: t.scale,
+    tintHex: t.tintHex,
+    moves: t.moves,
+    isBoss: t.isBoss,
+    bossPhase: t.isBoss ? 1 : undefined,
+    chargingTelegraph: false,
+    turnsSinceCharge: 0,
   };
+}
 
-  const enemies: CombatantState[] = isBoss
-    ? [
-        {
-          id: 'boss_vesper',
-          templateId: 'boss_vesper',
-          name: NAMES.enemies.boss,
-          side: 'enemy',
-          level: 5,
-          xp: 0,
-          maxHp: 920,
-          hp: 920,
-          maxSp: 0,
-          sp: 0,
-          atk: 42,
-          def: 15,
-          speed: 14,
-          resonance: 0,
-          resonanceTurns: 0,
-          transformed: false,
-          guardMax: 4,
-          guard: 4,
-          broken: false,
-          weaknesses: ['bell', 'pierce'],
-          revealedWeaknesses: [],
-          timelinePos: 62,
-          statuses: [],
-          alive: true,
-          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
-          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
-          scale: 1.56,
-          tintHex: '#b8c4e0',
-          isBoss: true,
-          bossPhase: 1,
-          chargingTelegraph: false,
-        },
-      ]
-    : [
-        {
-          id: 'enemy_mire_1',
-          templateId: 'mire_clapper',
-          name: NAMES.enemies.mireClapper,
-          side: 'enemy',
-          level: 1,
-          xp: 0,
-          maxHp: 210,
-          hp: 210,
-          maxSp: 0,
-          sp: 0,
-          atk: 30,
-          def: 10,
-          speed: 13,
-          resonance: 0,
-          resonanceTurns: 0,
-          transformed: false,
-          guardMax: 3,
-          guard: 3,
-          broken: false,
-          weaknesses: ['bell', 'fire'],
-          revealedWeaknesses: [],
-          timelinePos: firstStrikeBonus ? 78 : 54,
-          statuses: [],
-          alive: true,
-          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
-          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
-          scale: 1.0,
-        },
-        {
-          id: 'enemy_mire_2',
-          templateId: 'mire_clapper_elite',
-          name: NAMES.enemies.mireClapperElite,
-          side: 'enemy',
-          level: 2,
-          xp: 0,
-          maxHp: 265,
-          hp: 265,
-          maxSp: 0,
-          sp: 0,
-          atk: 34,
-          def: 12,
-          speed: 11,
-          resonance: 0,
-          resonanceTurns: 0,
-          transformed: false,
-          guardMax: 4,
-          guard: 4,
-          broken: false,
-          weaknesses: ['pierce', 'bell'],
-          revealedWeaknesses: [],
-          timelinePos: firstStrikeBonus ? 96 : 68,
-          statuses: [],
-          alive: true,
-          portraitUrl: '/assets/sprites/mire_clapper/battle.png',
-          atlasUrl: '/assets/sprites/mire_clapper/battle.json',
-          scale: 1.12,
-          tintHex: '#a6b9e0',
-        },
-      ];
-
-  const inventory: Record<string, number> = {};
-  for (const item of Object.values(ITEMS)) {
-    inventory[item.id] = isBoss ? item.initialCount + 2 : item.initialCount;
-  }
+export function createInitialBattleState(setup: BattleSetup): BattleState {
+  const first = Boolean(setup.firstStrikeBonus);
+  const encounter = ENCOUNTERS[setup.encounterId];
+  const allies = [
+    createHero('rowan', setup.party.rowan, first ? 0 : 28),
+    createHero('tamsin', setup.party.tamsin, first ? 14 : 18),
+  ];
+  const enemies = encounter.enemies.map((id, i) => createEnemy(id, i, (first ? 84 : 56) + i * 14));
 
   const state: BattleState = {
     phase: 'command',
     turnNumber: 1,
-    allies: [rowan, tamsin],
+    allies,
     enemies,
     activeActorId: null,
-    inventory,
+    inventory: { ...setup.inventory },
     log: [
       {
         id: 1,
-        text: isBoss
-          ? `${NAMES.enemies.boss} descends from the cracked spire! Watch for its Silence charge.`
-          : firstStrikeBonus
-            ? `Pre-emptive strike! ${rowan.name} & ${tamsin.name} seize the first turn.`
-            : `The Hush thickens over ${NAMES.places.town}. Two bell-constructs bar the quay!`,
-        tone: isBoss ? 'warn' : firstStrikeBonus ? 'good' : 'neutral',
+        text: first ? 'Pre-emptive strike! You seize the first turns.' : encounter.intro,
+        tone: first ? 'good' : enemies[0].isBoss ? 'warn' : 'neutral',
       },
     ],
     nextLogId: 2,
@@ -201,11 +127,34 @@ export function createInitialBattleState(firstStrikeBonus = false, isBoss = fals
     speedMultiplier: 1,
     xpEarned: 0,
     levelUps: [],
-    firstStrikeBonus,
+    firstStrikeBonus: first,
+    encounterId: setup.encounterId,
   };
 
   advanceToNextActor(state);
   return state;
+}
+
+/** Snapshot of the heroes to write back into the world save. Fallen heroes limp on at 25% HP. */
+export function extractParty(state: BattleState): PartyState {
+  const pick = (id: HeroId): HeroProgress => {
+    const c = state.allies.find((a) => a.id === id)!;
+    return {
+      level: c.level,
+      xp: c.xp,
+      hp: c.alive ? c.hp : Math.round(c.maxHp * 0.25),
+      sp: c.sp,
+      resonance: c.transformed ? 0 : c.resonance,
+    };
+  };
+  return { rowan: pick('rowan'), tamsin: pick('tamsin') };
+}
+
+/** Why a skill can't be used right now, or null if it can. */
+export function skillBlockedReason(state: BattleState, actor: CombatantState, skill: SkillDef): string | null {
+  if (actor.sp < skill.spCost) return 'Not enough SP';
+  if (skill.isCombined && state.allies.some((a) => !a.alive)) return 'Needs both heroes standing';
+  return null;
 }
 
 export function getAllCombatants(state: BattleState): CombatantState[] {
@@ -301,6 +250,7 @@ export function advanceToNextActor(state: BattleState): CombatantState | null {
 
 export function tickStartOfTurn(state: BattleState, actor: CombatantState): DamageEvent[] {
   const events: DamageEvent[] = [];
+  actor.delaysTaken = 0;
 
   // Process Echo DoT
   const echo = actor.statuses.find((s) => s.id === 'echo');
@@ -337,6 +287,14 @@ export function tickStartOfTurn(state: BattleState, actor: CombatantState): Dama
   }
 
   return events;
+}
+
+/**
+ * How far a delay skill really pushes this target. Each repeat before it acts again bites half as deep and a
+ * boss shrugs off some of it, so delays buy time but can never lock an enemy out of the fight.
+ */
+export function delayFor(target: CombatantState, base: number): number {
+  return Math.round((base * (target.isBoss ? 0.6 : 1)) / 2 ** (target.delaysTaken ?? 0));
 }
 
 function timingMultiplier(grades: TimingGrade[]): number {
@@ -393,7 +351,7 @@ export function executeSkill(
   const actor = getCombatant(state, actorId);
   const skill: SkillDef | undefined = SKILLS[skillId];
   if (!actor || !skill || !actor.alive) return null;
-  if (actor.sp < skill.spCost) return null;
+  if (skillBlockedReason(state, actor, skill)) return null;
 
   actor.sp = Math.max(0, actor.sp - skill.spCost);
   const events: DamageEvent[] = [];
@@ -503,7 +461,7 @@ export function executeSkill(
 
     // Guard Break check on weakness, heavy break skill, or interrupt
     const breakDelta = (isWeak ? skill.breakPower : 0) + (skill.breakPower >= 2 ? 1 : 0) + extraBreak;
-    if (t.alive && !t.broken && breakDelta > 0) {
+    if (t.hp > 0 && !t.broken && breakDelta > 0) {
       t.guard = Math.max(0, t.guard - breakDelta);
       if (t.guard === 0) {
         t.broken = true;
@@ -518,24 +476,26 @@ export function executeSkill(
     // Boss Phase 2 Transformation at <= 50% HP
     if (t.isBoss && t.bossPhase === 1 && t.hp > 0 && t.hp <= t.maxHp * 0.5) {
       t.bossPhase = 2;
-      t.atk += 12;
+      t.atk += 10;
       t.speed += 3;
-      t.guardMax = 5;
-      t.guard = 5;
+      t.guardMax = 8;
+      t.guard = 8;
       t.broken = false;
+      t.chargingTelegraph = false;
+      t.turnsSinceCharge = 0;
       t.weaknesses = ['bell', 'fire'];
       t.revealedWeaknesses = [];
-      t.tintHex = '#f08070';
       phaseChanged = true;
       events.push({ targetId: t.id, amount: 0, kind: 'status', label: 'PHASE II!' });
-      pushLog(state, `⚠ ${t.name} fractures into Phase II — Embers bleed through the bronze!`, 'break');
+      pushLog(state, `${t.name} fractures into Phase II — Embers bleed through the bronze!`, 'break');
     }
 
-    if (skill.delayEnemy && t.alive) {
-      t.timelinePos += skill.delayEnemy;
+    if (skill.delayEnemy && t.hp > 0) {
+      t.timelinePos += delayFor(t, skill.delayEnemy);
+      t.delaysTaken = (t.delaysTaken ?? 0) + 1;
     }
 
-    if (skill.applyStatus && skill.applyStatus.toTarget && t.alive) {
+    if (skill.applyStatus && skill.applyStatus.toTarget && t.hp > 0) {
       addStatus(t, { id: skill.applyStatus.id, turns: skill.applyStatus.turns, value: skill.applyStatus.value });
       events.push({ targetId: t.id, amount: 0, kind: 'status', label: NAMES.statuses[skill.applyStatus.id] });
     }
@@ -543,6 +503,8 @@ export function executeSkill(
     if (t.hp <= 0) {
       t.alive = false;
       t.hp = 0;
+      t.chargingTelegraph = false;
+      events.push({ targetId: t.id, amount: 0, kind: 'status', defeated: true });
     }
   }
 
@@ -590,10 +552,18 @@ export function executeItem(
   const item = ITEMS[itemId];
   if (!actor || !target || !item) return null;
   if ((state.inventory[itemId] ?? 0) <= 0) return null;
+  if (!target.alive && !item.revives) return null;
 
   state.inventory[itemId] -= 1;
   const events: DamageEvent[] = [];
 
+  if (!target.alive) {
+    target.alive = true;
+    target.hp = 0;
+    target.statuses = [];
+    target.timelinePos = TURN_THRESHOLD * 0.5;
+    events.push({ targetId: target.id, amount: 0, kind: 'status', label: 'REVIVED' });
+  }
   if (item.healHp) {
     target.hp = Math.min(target.maxHp, target.hp + item.healHp);
     events.push({ targetId: target.id, amount: item.healHp, kind: 'heal' });
@@ -680,7 +650,8 @@ export function executeEnemyTurn(
         target.alive = false;
         target.hp = 0;
       }
-      events.push({ targetId: target.id, amount: dmg, kind: 'damage', label: 'GREAT HUSH!', grade: guardGrade });
+      events.push({ targetId: target.id, amount: dmg, kind: 'damage', grade: guardGrade });
+      if (!target.alive) events.push({ targetId: target.id, amount: 0, kind: 'status', defeated: true });
     }
     const logText = `${enemy.name} unleashes GREAT HUSH across the belfry!`;
     pushLog(state, logText, 'warn');
@@ -693,7 +664,7 @@ export function executeEnemyTurn(
     }
     return {
       actorId: enemy.id,
-      actionName: 'GREAT HUSH',
+      actionName: NAMES.enemyMoves.greatHush,
       element: 'bell',
       events,
       logText,
@@ -706,15 +677,16 @@ export function executeEnemyTurn(
     };
   }
 
-  if (enemy.isBoss && !enemy.broken && state.turnNumber % 3 === 0) {
+  if (enemy.isBoss && (enemy.turnsSinceCharge ?? 0) >= BOSS_TURNS_BETWEEN_CHARGES) {
     enemy.chargingTelegraph = true;
-    const logText = `⚠ ${enemy.name} gathers the Silence! Hit with Bell or Fire to INTERRUPT!`;
+    enemy.turnsSinceCharge = 0;
+    const logText = `${enemy.name} gathers the Silence! Hit with Bell or Fire to INTERRUPT!`;
     pushLog(state, logText, 'warn');
-    enemy.timelinePos += TURN_THRESHOLD * (16 / effectiveSpeed(enemy));
+    enemy.timelinePos += TURN_THRESHOLD * (18 / effectiveSpeed(enemy));
     state.turnNumber++;
     return {
       actorId: enemy.id,
-      actionName: '⚠ Charging GREAT HUSH (Bell/Fire interrupts!)',
+      actionName: `Charging ${NAMES.enemyMoves.greatHush} — Bell or Fire interrupts!`,
       element: 'bell',
       events: [{ targetId: enemy.id, amount: 0, kind: 'status', label: 'CHARGING!' }],
       logText,
@@ -726,29 +698,35 @@ export function executeEnemyTurn(
       defeat: false,
     };
   }
+  if (enemy.isBoss) enemy.turnsSinceCharge = (enemy.turnsSinceCharge ?? 0) + 1;
 
-  const isHeavy = state.turnNumber % 3 === 0;
-  const target = livingAllies[Math.floor(Math.random() * livingAllies.length)];
-  const bracedMult = hasStatus(target, 'braced') ? 0.65 : 1.0;
+  const move = pickMove(enemy);
+  const targets = move.hitsAll ? livingAllies : [livingAllies[Math.floor(Math.random() * livingAllies.length)]];
   const timedGuardMult = guardGrade === 'perfect' ? 0.35 : guardGrade === 'good' ? 0.6 : 1.0;
+  const events: DamageEvent[] = [];
 
-  const raw = (enemy.atk * (isHeavy ? 1.28 : 1.0) - target.def * 0.5) * bracedMult * timedGuardMult;
-  const dmg = Math.max(6, Math.round(raw * (0.94 + Math.random() * 0.12)));
+  for (const target of targets) {
+    const bracedMult = hasStatus(target, 'braced') ? 0.65 : 1.0;
+    const raw = (enemy.atk * move.power - target.def * 0.5) * bracedMult * timedGuardMult;
+    const dmg = Math.max(6, Math.round(raw * (0.94 + Math.random() * 0.12)));
+    target.hp = Math.max(0, target.hp - dmg);
+    const label = guardGrade === 'perfect' ? 'PARRY!' : guardGrade === 'good' ? 'GUARD!' : undefined;
+    events.push({ targetId: target.id, amount: dmg, kind: 'damage', label, grade: guardGrade });
 
-  target.hp = Math.max(0, target.hp - dmg);
-  if (target.hp <= 0) {
-    target.alive = false;
-    target.hp = 0;
+    if (target.hp <= 0) {
+      target.alive = false;
+      events.push({ targetId: target.id, amount: 0, kind: 'status', defeated: true });
+      continue;
+    }
+    // Timed guarding feeds Resonance, and a perfect guard shrugs off side effects
+    gainResonance(target, guardGrade === 'perfect' ? 22 : guardGrade === 'good' ? 12 : 8);
+    if (move.applyStatus && guardGrade !== 'perfect') {
+      addStatus(target, { ...move.applyStatus });
+      events.push({ targetId: target.id, amount: 0, kind: 'status', label: NAMES.statuses[move.applyStatus.id] });
+    }
   }
 
-  // Reward timed guarding with Resonance!
-  if (guardGrade === 'perfect') gainResonance(target, 22);
-  else if (guardGrade === 'good') gainResonance(target, 12);
-  else gainResonance(target, 8);
-
-  const label =
-    guardGrade === 'perfect' ? 'PARRY!' : guardGrade === 'good' ? 'GUARD!' : isHeavy ? 'TOLL SLAM' : undefined;
-  const logText = `${enemy.name} strikes ${target.name} for ${dmg}${guardGrade !== 'miss' ? ` (${label})` : ''}!`;
+  const logText = `${enemy.name} uses ${move.name}!`;
   pushLog(state, logText, guardGrade === 'perfect' ? 'good' : 'warn');
 
   enemy.timelinePos += TURN_THRESHOLD * (18 / effectiveSpeed(enemy));
@@ -762,9 +740,9 @@ export function executeEnemyTurn(
 
   return {
     actorId: enemy.id,
-    actionName: isHeavy ? 'Cracked Clapper' : 'Bronze Slam',
+    actionName: move.name,
     element: 'bell',
-    events: [{ targetId: target.id, amount: dmg, kind: 'damage', label, grade: guardGrade }],
+    events,
     logText,
     tone: guardGrade === 'perfect' ? 'good' : 'warn',
     didBreak: false,
@@ -775,33 +753,51 @@ export function executeEnemyTurn(
   };
 }
 
+/** True when this enemy's next turn is a charge-up, which deals no damage and needs no guard prompt. */
+export function isChargeTurn(enemy: CombatantState): boolean {
+  return Boolean(
+    enemy.isBoss && !enemy.chargingTelegraph && (enemy.turnsSinceCharge ?? 0) >= BOSS_TURNS_BETWEEN_CHARGES,
+  );
+}
+
+function pickMove(enemy: CombatantState): EnemyMove {
+  const moves = enemy.moves ?? [];
+  const total = moves.reduce((n, m) => n + m.weight, 0);
+  let roll = Math.random() * total;
+  for (const m of moves) {
+    roll -= m.weight;
+    if (roll <= 0) return m;
+  }
+  return moves[moves.length - 1];
+}
+
 function grantVictoryRewards(state: BattleState): void {
-  const xp = 120;
+  const xp = ENCOUNTERS[state.encounterId].xp;
   state.xpEarned = xp;
   state.levelUps = [];
   for (const hero of state.allies) {
     hero.xp += xp;
-    if (hero.xp >= 100) {
-      hero.xp -= 100;
+    while (hero.xp >= XP_PER_LEVEL) {
+      hero.xp -= XP_PER_LEVEL;
       hero.level += 1;
-      const gain: LevelUpGain = {
+      const id = hero.id as HeroId;
+      const gain = HERO_GROWTH[id].gain;
+      Object.assign(hero, statsForLevel(id, hero.level));
+      // A level softens the walk to the next fight without erasing the last one
+      hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * LEVEL_UP_RESTORE));
+      hero.sp = Math.min(hero.maxSp, hero.sp + Math.round(hero.maxSp * LEVEL_UP_RESTORE));
+      hero.alive = true;
+      const up: LevelUpGain = {
         heroId: hero.id,
         heroName: hero.name,
         newLevel: hero.level,
-        hpGain: hero.templateId === 'rowan' ? 32 : 26,
-        spGain: 10,
-        atkGain: hero.templateId === 'rowan' ? 5 : 6,
-        defGain: hero.templateId === 'rowan' ? 4 : 3,
-        spdGain: 2,
+        hpGain: gain.hp,
+        spGain: gain.sp,
+        atkGain: gain.atk,
+        defGain: gain.def,
+        spdGain: gain.speed,
       };
-      hero.maxHp += gain.hpGain;
-      hero.hp = hero.maxHp;
-      hero.maxSp += gain.spGain;
-      hero.sp = hero.maxSp;
-      hero.atk += gain.atkGain;
-      hero.def += gain.defGain;
-      hero.speed += gain.spdGain;
-      state.levelUps.push(gain);
+      state.levelUps.push(up);
     }
   }
   pushLog(state, `Victory! Gained ${xp} XP.`, 'good');

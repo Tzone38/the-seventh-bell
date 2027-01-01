@@ -1,144 +1,169 @@
 import './styles/main.css';
+import { soundEngine } from './audio/soundEngine';
 import { getCurrentRoute } from './config/paths';
 import { CLOSING_SCENE, OPENING_SCENE, QUIET_MOMENT_SCENE } from './data/storyScenes';
-import { loadWorldState, resetWorldState, saveWorldState } from './game/world/worldState';
-import { mountBattleScreen } from './ui/battleScreen';
+import type { EncounterId } from './game/battle/types';
+import { createParty, restParty } from './game/party';
+import { createDefaultWorldState, loadWorldState, resetWorldState, saveWorldState } from './game/world/worldState';
+import type { DialogueLine, PatrolEnemyDef, WorldState } from './game/world/types';
+import { mountBattleScreen, type BattleOutcome } from './ui/battleScreen';
 import { mountEndScreen } from './ui/endScreen';
 import { mountTitleScreen } from './ui/titleScreen';
 import { mountViewer } from './ui/viewer';
 import { mountWorldScreen } from './ui/worldUI';
 
-const app = document.getElementById('app');
-if (!app) {
-  throw new Error('Missing #app root element');
+const app = document.getElementById('app')!;
+
+let current: AbortController | null = null;
+
+/** Tear down whatever is on screen (render loops, listeners, GPU memory) and mount the next screen. */
+function show(mount: (signal: AbortSignal) => void | Promise<void>): void {
+  current?.abort();
+  const controller = new AbortController();
+  current = controller;
+  Promise.resolve()
+    .then(() => mount(controller.signal))
+    .catch((err) => {
+      if (!controller.signal.aborted) showBootError(err);
+    });
 }
 
 function showBootError(err: unknown): void {
   console.error(err);
-  if (!app) return;
   app.innerHTML = `
-    <div style="padding:32px; color:#eae3d2; font-family:monospace;">
-      <h2 style="color:#c94d3b;">Startup Error</h2>
-      <pre style="margin-top:12px; white-space:pre-wrap;">${String(err)}</pre>
+    <div class="boot-error">
+      <h2>Something went wrong</h2>
+      <pre></pre>
+      <button class="btn btn-primary btn-lg">Reload</button>
     </div>
   `;
+  app.querySelector('pre')!.textContent = String(err);
+  app.querySelector('button')!.onclick = () => window.location.reload();
 }
 
-function launchBossFlow(): void {
-  if (!app) return;
-  mountBattleScreen(app, {
-    isBoss: true,
-    onExit: (victory) => {
-      const ws = loadWorldState();
-      if (victory) {
-        ws.bossDefeated = true;
-        ws.zone = 'town';
-        ws.playerX = -0.2;
-        ws.playerZ = 1.45;
+/** Write a finished battle's party, items and elapsed time back into the save. */
+function applyOutcome(ws: WorldState, outcome: BattleOutcome): void {
+  ws.playSeconds += outcome.seconds;
+  if (outcome.result === 'defeat') return;
+  ws.party = outcome.party;
+  ws.inventory = outcome.inventory;
+}
+
+function sendHome(ws: WorldState): void {
+  const { zone, playerX, playerZ } = createDefaultWorldState();
+  Object.assign(ws, { zone, playerX, playerZ });
+  restParty(ws.party);
+}
+
+function launchBattle(encounterId: EncounterId, firstStrike: boolean, patrol: PatrolEnemyDef | null): void {
+  const ws = loadWorldState();
+  show((signal) =>
+    mountBattleScreen(app, {
+      encounterId,
+      party: ws.party,
+      inventory: ws.inventory,
+      firstStrikeBonus: firstStrike,
+      setting: ws.zone === 'dungeon' ? 'belfry' : ws.zone === 'forest' ? 'forest' : 'bridge',
+      signal,
+      onRetry: () => launchBattle(encounterId, firstStrike, patrol),
+      onExit: (outcome) => {
+        applyOutcome(ws, outcome);
+        if (outcome.result === 'victory' && patrol) {
+          ws.defeatedEnemies.push(patrol.id);
+          ws.coins += patrol.rewardCoins;
+          if (patrol.dropsKey) ws.hasBelfryKey = true;
+        } else if (outcome.result === 'defeat') {
+          sendHome(ws);
+        } else if (outcome.result === 'fled') {
+          // Step back toward the way in, out of the patrol's reach
+          ws.playerX = Math.max(-9.2, ws.playerX - 2.6);
+        }
         saveWorldState(ws);
-        // Show Closing Scene inside dawn town then transition to End Screen!
-        mountWorldScreen(app, {
-          introCutscene: CLOSING_SCENE,
-          onEnterBattle: (fs, id, coins) => launchBattle(fs, id, coins),
-          onEnterBoss: () => launchBossFlow(),
-        })
-          .then(() => {
-            // Also provide direct End Screen view via #/end
-            const endBtn = document.createElement('a');
-            endBtn.href = '#/end';
-            endBtn.className = 'btn btn-primary';
-            endBtn.textContent = '★ End Screen';
-            endBtn.style.cssText = 'position:absolute; bottom:18px; left:50%; transform:translateX(-50%); z-index:20;';
-            app.appendChild(endBtn);
-          })
-          .catch(showBootError);
-      } else {
         launchWorld();
-      }
-    },
-  }).catch(showBootError);
+      },
+    }),
+  );
 }
 
-function launchBattle(firstStrike: boolean, enemyId: string, rewardCoins: number): void {
-  if (!app) return;
-  mountBattleScreen(app, {
-    firstStrikeBonus: firstStrike,
-    onExit: (victory) => {
-      const ws = loadWorldState();
-      if (victory) {
-        if (!ws.defeatedEnemies.includes(enemyId)) ws.defeatedEnemies.push(enemyId);
-        ws.coins += rewardCoins;
+function launchBoss(standalone = false): void {
+  // Opened from the title menu, the boss uses a prepared party and leaves the save alone
+  const ws = standalone ? { ...createDefaultWorldState(), party: createParty(4) } : loadWorldState();
+  show((signal) =>
+    mountBattleScreen(app, {
+      encounterId: 'boss',
+      party: ws.party,
+      inventory: ws.inventory,
+      signal,
+      exitLabel: standalone ? 'Back to Title' : 'Ring the Bell',
+      onRetry: () => launchBoss(standalone),
+      onExit: (outcome) => {
+        if (standalone) {
+          launchTitle();
+          return;
+        }
+        applyOutcome(ws, outcome);
+        sendHome(ws);
+        if (outcome.result === 'victory') ws.bossDefeated = true;
         saveWorldState(ws);
-      } else {
-        ws.zone = 'town';
-        ws.playerX = -0.2;
-        ws.playerZ = 1.45;
-        saveWorldState(ws);
-      }
-      launchWorld();
-    },
-  }).catch(showBootError);
+        if (outcome.result === 'victory') launchWorld(CLOSING_SCENE, launchEnd);
+        else launchWorld();
+      },
+    }),
+  );
 }
 
-function launchWorld(introCutscene?: typeof OPENING_SCENE, onIntroDone?: () => void): void {
-  if (!app) return;
-  mountWorldScreen(app, {
-    introCutscene,
-    onIntroDone,
-    onEnterBattle: (fs, id, coins) => launchBattle(fs, id, coins),
-    onEnterBoss: () => {
-      launchWorld(QUIET_MOMENT_SCENE, () => launchBossFlow());
-    },
-  }).catch(showBootError);
+function launchWorld(cutscene?: DialogueLine[], onCutsceneDone?: () => void): void {
+  show((signal) =>
+    mountWorldScreen(app, {
+      signal,
+      cutscene,
+      onCutsceneDone,
+      onEnterBattle: (patrol, firstStrike) => launchBattle(patrol.encounter, firstStrike, patrol),
+      onEnterBoss: () => launchWorld(QUIET_MOMENT_SCENE, () => launchBoss()),
+      onLoadedSave: () => launchWorld(),
+      onQuitToTitle: launchTitle,
+    }),
+  );
+}
+
+function launchEnd(): void {
+  show((signal) =>
+    mountEndScreen(app, loadWorldState(), {
+      signal,
+      onExploreDawnTown: () => launchWorld(),
+      onReplay: startNewGame,
+      onTitle: launchTitle,
+    }),
+  );
+}
+
+function startNewGame(): void {
+  resetWorldState();
+  launchWorld(OPENING_SCENE);
+}
+
+function launchTitle(): void {
+  soundEngine.playTheme('title');
+  show((signal) =>
+    mountTitleScreen(app, {
+      signal,
+      onNewGame: startNewGame,
+      onContinue: () => launchWorld(),
+      onOpenBoss: () => launchBoss(true),
+    }),
+  );
 }
 
 function renderRoute(): void {
-  if (!app) return;
-  const hash = window.location.hash.replace(/^#/, '');
-  if (hash.startsWith('/boss')) {
-    launchBossFlow();
-    return;
-  }
-  if (hash.startsWith('/end')) {
-    mountEndScreen(app, loadWorldState(), {
-      onExploreDawnTown: () => {
-        const ws = loadWorldState();
-        ws.bossDefeated = true;
-        ws.zone = 'town';
-        saveWorldState(ws);
-        launchWorld();
-      },
-      onReplay: () => {
-        resetWorldState();
-        launchWorld(OPENING_SCENE);
-      },
-    });
-    return;
-  }
-  if (hash.startsWith('/town')) {
-    launchWorld();
-    return;
-  }
-
-  const route = getCurrentRoute();
-  if (route === 'viewer') {
-    mountViewer(app).catch(showBootError);
-  } else if (route === 'battle') {
-    mountBattleScreen(app).catch(showBootError);
-  } else {
-    mountTitleScreen(app, {
-      onNewGame: () => {
-        resetWorldState();
-        launchWorld(OPENING_SCENE);
-      },
-      onContinue: () => launchWorld(),
-      onOpenBoss: () => launchBossFlow(),
-    });
-  }
+  const hash = window.location.hash.replace(/^#\/?/, '');
+  const route = hash || window.location.pathname.split('/').pop() || '';
+  if (route.startsWith('boss')) launchBoss(true);
+  else if (route.startsWith('end')) launchEnd();
+  else if (route.startsWith('town')) launchWorld();
+  else if (getCurrentRoute() === 'viewer') show((signal) => mountViewer(app, signal));
+  else if (getCurrentRoute() === 'battle') launchBattle('carillon', false, null);
+  else launchTitle();
 }
 
 renderRoute();
-
-window.addEventListener('hashchange', () => {
-  window.location.reload();
-});
+window.addEventListener('hashchange', renderRoute);

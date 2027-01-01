@@ -1,22 +1,30 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { CombatantState, ElementType } from '../game/battle/types';
 import { loadSettings } from '../game/settings';
+import { PostPipeline, disposeTree } from './postfx';
 import { SpriteBillboard, loadSpriteSheet } from './spriteBillboard';
-import { createCanalWallTexture, createCobblestoneTexture } from './textures';
+import { createCanalWallTexture, createCobblestoneTexture, createForestFloorTexture, createSoftEdgeTexture } from './textures';
+
+/** Where the fight takes place; decides the set, the light and the weather. */
+export type BattleSetting = 'bridge' | 'forest' | 'belfry';
 
 interface ActorRig {
   stateId: string;
   side: 'ally' | 'enemy';
   billboard: SpriteBillboard;
   basePos: THREE.Vector3;
+  /** Where they stand on a wide screen; portrait screens pull both parties inward. */
+  homeX: number;
   offset: THREE.Vector3;
   flashTime: number;
   auraRing: THREE.Mesh;
   selectRing: THREE.Mesh;
   brokenTilt: number;
+  worldHeight: number;
+  /** Set when defeated: seconds left before the body finishes fading. Heroes stay down instead. */
+  fade: number | null;
+  downed: boolean;
+  phase2: SpriteBillboard | null;
 }
 
 interface BurstParticle {
@@ -30,14 +38,12 @@ export class BattleStage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly composer: EffectComposer;
-  private readonly bloomPass: UnrealBloomPass;
+  private readonly post: PostPipeline;
   private readonly rigs = new Map<string, ActorRig>();
   private readonly particles: BurstParticle[] = [];
   private readonly shockwaves: Array<{ mesh: THREE.Mesh; age: number; maxAge: number }> = [];
   private readonly lanterns: Array<{ pivot: THREE.Group; light: THREE.PointLight; phase: number }> = [];
-  private rainLines!: THREE.LineSegments;
-  private rainGeo!: THREE.BufferGeometry;
+  private rainGeo: THREE.BufferGeometry | null = null;
   private readonly rainCount = 320;
 
   private rafId = 0;
@@ -48,44 +54,44 @@ export class BattleStage {
   private camFocus = new THREE.Vector3(0, 1.55, 0);
   private camTargetPos = new THREE.Vector3(0.0, 3.55, 9.8);
   private disposed = false;
+  private hudBottom = 0;
+  private pullBack = 0;
+  private readonly tmp = new THREE.Vector3();
+  private readonly burstGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
   private readonly onResizeBound: () => void;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+  private readonly props: SpriteBillboard[] = [];
+  private hasBoss = false;
 
-    this.scene.background = new THREE.Color('#111829');
-    this.scene.fog = new THREE.FogExp2('#162035', 0.042);
+  constructor(canvas: HTMLCanvasElement, private readonly setting: BattleSetting = 'bridge') {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
+
+    const [sky, mist] = { bridge: ['#111829', '#162035'], forest: ['#08151a', '#0d2226'], belfry: ['#12131f', '#1b1d30'] }[this.setting];
+    this.scene.background = new THREE.Color(sky);
+    this.scene.fog = new THREE.FogExp2(mist, 0.042);
 
     this.camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
     this.camera.position.copy(this.camTargetPos);
 
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.42,
-      0.62,
-      0.72,
-    );
-    this.composer.addPass(this.bloomPass);
+    this.post = new PostPipeline(this.renderer, this.scene, this.camera, false);
+    this.post.setSize(window.innerWidth, window.innerHeight);
+    this.post.setPreset(loadSettings().graphicsPreset);
 
     this.buildArena();
+    this.applyView();
     this.onResizeBound = () => this.resize();
     window.addEventListener('resize', this.onResizeBound);
   }
 
   private buildArena(): void {
     // Cool dusk sky fill + upper-left key light per ART_BIBLE
-    const hemi = new THREE.HemisphereLight('#6f8bb8', '#2a222d', 0.95);
+    const hemi = new THREE.HemisphereLight('#7f9bc8', '#3a3040', 1.7);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#c4d5f2', 1.45);
+    const key = new THREE.DirectionalLight('#d2def5', 1.9);
     key.position.set(-7, 10, 6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -99,6 +105,12 @@ export class BattleStage {
     rim.position.set(7, 6, -10);
     this.scene.add(rim);
 
+    if (this.setting === 'forest') this.buildForest();
+    else if (this.setting === 'belfry') this.buildBelfry();
+    else this.buildBridge();
+  }
+
+  private buildBridge(): void {
     // Cobblestone stone bridge battle stage
     const cobble = createCobblestoneTexture(7, 4);
     const wallTex = createCanalWallTexture(8, 1);
@@ -126,34 +138,7 @@ export class BattleStage {
     parapet.receiveShadow = true;
     this.scene.add(parapet);
 
-    // Swaying warm lanterns framing the battle bridge
-    const postMat = new THREE.MeshStandardMaterial({ color: '#2b221e', roughness: 0.75 });
-    for (const [lx, phase] of [
-      [-5.2, 0.2],
-      [0.0, 1.7],
-      [5.2, 3.1],
-    ]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.0, 6), postMat);
-      post.position.set(lx, 1.5, -3.2);
-      post.castShadow = true;
-      this.scene.add(post);
-
-      const pivot = new THREE.Group();
-      pivot.position.set(lx, 2.95, -2.95);
-      const bulb = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, 0.24, 0.18),
-        new THREE.MeshBasicMaterial({ color: '#ffd985' }),
-      );
-      bulb.position.y = -0.2;
-      pivot.add(bulb);
-
-      const light = new THREE.PointLight('#f5a642', 5.2, 10, 1.5);
-      light.position.y = -0.24;
-      pivot.add(light);
-
-      this.scene.add(pivot);
-      this.lanterns.push({ pivot, light, phase });
-    }
+    this.addLanterns([[-5.2, 0.2], [0.0, 1.7], [5.2, 3.1]], -2.95, '#f5a642');
 
     // Distant Seventh Belfry silhouette rising behind the rain
     const towerMat = new THREE.MeshStandardMaterial({ color: '#1b263d', roughness: 0.96 });
@@ -171,13 +156,131 @@ export class BattleStage {
     );
     belfryEye.position.set(0.0, 12.2, -18.65);
     this.scene.add(belfryEye);
+    this.addRain();
+  }
 
+  private buildForest(): void {
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 1.2, 12),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(false, 8, 4), roughness: 0.96 }),
+    );
+    floor.position.set(0, -0.6, -0.8);
+    floor.receiveShadow = true;
+    const trail = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 3.4),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(true, 8, 1), roughness: 0.94 }),
+    );
+    trail.rotation.x = -Math.PI / 2;
+    trail.position.set(0, 0.01, 0.4);
+    trail.receiveShadow = true;
+    this.scene.add(floor, trail);
+
+    const wood: Array<[string, number, number, number, string?]> = [
+      ['pine_a', -7.6, -3.6, 6.0], ['oldtree', -4.1, -3.9, 5.0], ['pine_b', 2.3, -4.0, 6.2], ['oldtree', 7.4, -3.7, 5.2],
+      ['pine_b', -9.6, -5.6, 6.6, '#7f97a6'], ['pine_a', -5.9, -5.9, 6.4, '#7f97a6'], ['pine_b', -2.2, -5.7, 6.9, '#7f97a6'],
+      ['pine_a', 0.4, -6.3, 6.6, '#7f97a6'], ['pine_b', 4.9, -5.8, 6.7, '#7f97a6'], ['pine_a', 9.4, -5.9, 6.3, '#7f97a6'],
+      ['fern_a', -5.9, -2.3, 1.1], ['fern_b', -1.2, -2.7, 1.2], ['fern_a', 3.2, -2.5, 1.1], ['fern_b', 6.3, -2.2, 1.2], ['fern_a', -7.0, 2.9, 1.2], ['fern_b', 7.2, 2.9, 1.2],
+    ];
+    for (const [name, x, z, h, tint] of wood) this.addProp(name, x, z, h, tint);
+    this.addLanterns([[-2.4, 0.4], [5.0, 2.2]], -2.9, '#ffd985');
+  }
+
+  private buildBelfry(): void {
+    const cobble = createCobblestoneTexture(6, 4);
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 1.2, 9),
+      new THREE.MeshStandardMaterial({ map: cobble.map, color: '#a9a6c0', roughness: 0.8 }),
+    );
+    floor.position.set(0, -0.6, -0.6);
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+
+    // Open bell arches: stone piers with the night behind them
+    const stone = new THREE.MeshStandardMaterial({ map: createCanalWallTexture(1, 4), color: '#b3b0cc', roughness: 0.9 });
+    const sill = new THREE.Mesh(
+      new THREE.BoxGeometry(18, 0.7, 0.5),
+      new THREE.MeshStandardMaterial({ map: createCanalWallTexture(8, 1), color: '#b3b0cc', roughness: 0.9 }),
+    );
+    sill.position.set(0, 0.35, -3.9);
+    this.scene.add(sill);
+    for (const x of [-7.8, -2.6, 2.6, 7.8]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.9, 7.2, 0.9), stone);
+      pier.position.set(x, 3.6, -3.9);
+      pier.castShadow = true;
+      this.scene.add(pier);
+    }
+    for (const x of [-5.2, 0, 5.2]) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.34, 4, 14, Math.PI), stone);
+      arch.position.set(x, 4.1, -3.9);
+      this.scene.add(arch);
+    }
+    const moon = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: createSoftEdgeTexture(), color: '#c7d6ee', transparent: true, opacity: 0.5, depthWrite: false, fog: false }),
+    );
+    moon.scale.setScalar(13);
+    moon.position.set(-3.5, 6.0, -16);
+    this.scene.add(moon);
+    this.addLanterns([[-2.6, 0.4], [2.6, 2.2]], -3.3, '#f4c86a');
+    this.addRain(-4.6, -12);
+  }
+
+  private addProp(name: string, x: number, z: number, height: number, tint?: string): void {
+    void loadSpriteSheet(`/assets/sprites/props/${name}.json`)
+      .then((sheet) => {
+        if (this.disposed) return;
+        const bb = new SpriteBillboard(sheet, height);
+        bb.group.position.set(x, 0, z);
+        if (tint) bb.material.color.set(tint);
+        this.scene.add(bb.group);
+        this.props.push(bb);
+      })
+      .catch((err) => console.error(`Prop ${name} failed to load`, err));
+  }
+
+  private addLanterns(spots: Array<[number, number]>, z: number, color: string): void {
+    const postMat = new THREE.MeshStandardMaterial({ color: '#2b221e', roughness: 0.75 });
+    const soft = createSoftEdgeTexture();
+    for (const [lx, phase] of spots) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.0, 6), postMat);
+      post.position.set(lx, 1.5, z - 0.25);
+      post.castShadow = true;
+      this.scene.add(post);
+
+      const pivot = new THREE.Group();
+      pivot.position.set(lx, 2.95, z);
+      const bulb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.08, 0.24, 6),
+        new THREE.MeshBasicMaterial({ color: '#ffe39c' }),
+      );
+      bulb.position.y = -0.24;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.15, 6), postMat);
+      cap.position.y = -0.05;
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.05, 6), postMat);
+      foot.position.y = -0.38;
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: soft, color, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      halo.scale.setScalar(2.8);
+      halo.position.y = -0.24;
+      pivot.add(bulb, cap, foot, halo);
+
+      const light = new THREE.PointLight(color, 5.2, 10, 1.5);
+      light.position.y = -0.24;
+      pivot.add(light);
+
+      this.scene.add(pivot);
+      this.lanterns.push({ pivot, light, phase });
+    }
+  }
+
+  /** Falling rain between two depths (the belfry only sees it through the arches). */
+  private addRain(nearZ = 7, farZ = -7): void {
     // Rain streaks
     const rainPos = new Float32Array(this.rainCount * 6);
     for (let i = 0; i < this.rainCount; i++) {
       const rx = (Math.random() - 0.5) * 22;
       const ry = Math.random() * 12;
-      const rz = (Math.random() - 0.5) * 14;
+      const rz = farZ + Math.random() * (nearZ - farZ);
       const idx = i * 6;
       rainPos[idx] = rx;
       rainPos[idx + 1] = ry;
@@ -188,11 +291,11 @@ export class BattleStage {
     }
     this.rainGeo = new THREE.BufferGeometry();
     this.rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    this.rainLines = new THREE.LineSegments(
+    const rainLines = new THREE.LineSegments(
       this.rainGeo,
       new THREE.LineBasicMaterial({ color: '#9eb6dc', transparent: true, opacity: 0.3 }),
     );
-    this.scene.add(this.rainLines);
+    this.scene.add(rainLines);
   }
 
   public async populateCombatants(allies: CombatantState[], enemies: CombatantState[]): Promise<void> {
@@ -205,6 +308,9 @@ export class BattleStage {
       new THREE.Vector3(4.55, 0, -0.55),
     ];
 
+    this.hasBoss = enemies.some((e) => e.isBoss);
+    this.applyView();
+
     const addRig = async (c: CombatantState, pos: THREE.Vector3) => {
       const sheet = await loadSpriteSheet(c.atlasUrl);
       const height = c.side === 'ally' ? 2.85 * c.scale : 3.05 * c.scale;
@@ -213,7 +319,17 @@ export class BattleStage {
       if (c.tintHex) {
         bb.material.color.set(c.tintHex);
       }
+      if (bb.has('idle')) bb.play('idle', true);
       this.scene.add(bb.group);
+
+      let phase2: SpriteBillboard | null = null;
+      if (c.phase2AtlasUrl) {
+        phase2 = new SpriteBillboard(await loadSpriteSheet(c.phase2AtlasUrl), height);
+        phase2.play('idle', true);
+        phase2.group.position.copy(pos);
+        phase2.group.visible = false;
+        this.scene.add(phase2.group);
+      }
 
       // Resonance aura ring
       const auraGeo = new THREE.RingGeometry(0.82, 1.05, 28);
@@ -248,11 +364,16 @@ export class BattleStage {
         side: c.side,
         billboard: bb,
         basePos: pos.clone(),
+        homeX: pos.x,
         offset: new THREE.Vector3(),
         flashTime: 0,
         auraRing,
         selectRing,
         brokenTilt: 0,
+        worldHeight: height,
+        fade: null,
+        downed: false,
+        phase2,
       });
     };
 
@@ -260,6 +381,7 @@ export class BattleStage {
       ...allies.map((a, i) => addRig(a, allyPositions[i] ?? new THREE.Vector3(-3.5, 0, i))),
       ...enemies.map((e, i) => addRig(e, enemyPositions[i] ?? new THREE.Vector3(3.2, 0, i))),
     ]);
+    this.applyView();
   }
 
   public startLoop(): void {
@@ -271,7 +393,7 @@ export class BattleStage {
 
       if (this.hitPauseMs > 0) {
         this.hitPauseMs -= dt * 1000;
-        this.composer.render();
+        this.post.render();
         this.rafId = requestAnimationFrame(tick);
         return;
       }
@@ -283,39 +405,45 @@ export class BattleStage {
       }
 
       // Rain
-      const pos = this.rainGeo.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < this.rainCount; i++) {
-        const idx = i * 6;
-        let x = pos.array[idx] - 2.2 * dt;
-        let y = pos.array[idx + 1] - 13 * dt;
-        if (y < 0) {
-          y = 11 + Math.random() * 2;
-          x = (Math.random() - 0.5) * 22;
+      if (this.rainGeo) {
+        const pos = this.rainGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < this.rainCount; i++) {
+          const idx = i * 6;
+          let x = pos.array[idx] - 2.2 * dt;
+          let y = pos.array[idx + 1] - 13 * dt;
+          if (y < 0) {
+            y = 11 + Math.random() * 2;
+            x = (Math.random() - 0.5) * 22;
+          }
+          pos.array[idx] = x;
+          pos.array[idx + 1] = y;
+          pos.array[idx + 3] = x - 0.14;
+          pos.array[idx + 4] = y - 0.68;
         }
-        pos.array[idx] = x;
-        pos.array[idx + 1] = y;
-        pos.array[idx + 3] = x - 0.14;
-        pos.array[idx + 4] = y - 0.68;
+        pos.needsUpdate = true;
       }
-      pos.needsUpdate = true;
 
       // Update actor rigs
       for (const rig of this.rigs.values()) {
-        rig.offset.lerp(new THREE.Vector3(), Math.min(1, dt * 8));
+        rig.offset.lerp(this.tmp.set(0, 0, 0), Math.min(1, dt * 8));
         rig.billboard.group.position.copy(rig.basePos).add(rig.offset);
         rig.billboard.group.rotation.z += (rig.brokenTilt - rig.billboard.group.rotation.z) * Math.min(1, dt * 10);
         rig.billboard.update(dt * 1000);
 
         if (rig.flashTime > 0) {
           rig.flashTime -= dt;
-          rig.billboard.material.emissive.setHex(0xffffff);
-          rig.billboard.material.emissiveIntensity = Math.min(0.75, rig.flashTime * 5);
+          rig.billboard.setFlash(Math.min(this.reduceShake ? 0.2 : 0.8, rig.flashTime * 5));
         } else {
-          rig.billboard.material.emissive.setHex(0x000000);
-          rig.billboard.material.emissiveIntensity = 0;
+          rig.billboard.setFlash(0);
         }
 
-        rig.auraRing.rotation.z = t * 1.4;
+        rig.auraRing.rotation.y = t * 1.4;
+
+        if (rig.fade !== null && rig.fade > 0) {
+          rig.fade -= dt;
+          rig.billboard.setOpacity(Math.max(0.01, Math.min(1, rig.fade / 0.7)));
+          if (rig.fade <= 0) rig.billboard.group.visible = false;
+        }
       }
 
       // Burst particles
@@ -324,6 +452,7 @@ export class BattleStage {
         p.age += dt;
         if (p.age >= p.maxAge) {
           this.scene.remove(p.mesh);
+          (p.mesh.material as THREE.Material).dispose();
           this.particles.splice(i, 1);
           continue;
         }
@@ -340,6 +469,7 @@ export class BattleStage {
         sw.age += dt;
         if (sw.age >= sw.maxAge) {
           this.scene.remove(sw.mesh);
+          disposeTree(sw.mesh);
           this.shockwaves.splice(i, 1);
           continue;
         }
@@ -355,14 +485,14 @@ export class BattleStage {
       this.shakeAmp = Math.max(0, this.shakeAmp - dt * 1.8);
 
       this.camera.position.lerp(
-        new THREE.Vector3(this.camTargetPos.x + driftX, this.camTargetPos.y, this.camTargetPos.z),
+        this.tmp.set(this.camTargetPos.x + driftX, this.camTargetPos.y, this.camTargetPos.z + this.pullBack),
         Math.min(1, dt * 4.2),
       );
       this.camera.position.x += sx;
       this.camera.position.y += sy;
       this.camera.lookAt(this.camFocus);
 
-      this.composer.render();
+      this.post.render();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
@@ -379,7 +509,19 @@ export class BattleStage {
       const rig = this.rigs.get(c.id);
       if (!rig) continue;
 
-      rig.billboard.group.visible = c.alive;
+      if (c.bossPhase === 2 && rig.phase2) this.enterPhase2(rig);
+      if (!c.alive && !rig.downed) {
+        rig.downed = true;
+        if (c.side === 'ally') {
+          rig.billboard.play('knocked_out', true);
+        } else {
+          rig.billboard.play('defeat', true);
+          rig.fade = c.isBoss ? 2.6 : 1.5;
+        }
+      } else if (c.alive && rig.downed) {
+        rig.downed = false;
+        rig.billboard.play('idle', true);
+      }
       rig.brokenTilt = c.broken ? -0.14 : 0;
 
       const auraMat = rig.auraRing.material as THREE.MeshBasicMaterial;
@@ -389,7 +531,7 @@ export class BattleStage {
           auraMat.opacity = 0.88;
         } else if (c.bossPhase === 2) {
           auraMat.color.set('#ff6b4a');
-          auraMat.opacity = 0.72;
+          auraMat.opacity = c.alive ? 0.6 : 0;
         } else {
           auraMat.opacity = 0;
         }
@@ -399,13 +541,73 @@ export class BattleStage {
       }
 
       const selMat = rig.selectRing.material as THREE.MeshBasicMaterial;
-      selMat.opacity = c.id === activeActorId || c.id === hoveredTargetId ? 0.85 : 0;
+      selMat.opacity = c.alive && (c.id === activeActorId || c.id === hoveredTargetId) ? 0.85 : 0;
       rig.selectRing.scale.setScalar(c.id === hoveredTargetId ? 1.15 : 1.0);
     }
   }
 
+  private enterPhase2(rig: ActorRig): void {
+    const next = rig.phase2;
+    if (!next) return;
+    rig.billboard.group.visible = false;
+    rig.billboard = next;
+    rig.phase2 = null;
+    next.group.visible = true;
+    if (next.has('transform')) next.playOnce('transform', 'idle');
+  }
+
+  /** Loop or hold an animation. Ignored for anyone who is down. */
   public playAnim(id: string, anim: string, force = false): void {
-    this.rigs.get(id)?.billboard.play(anim, force);
+    const rig = this.rigs.get(id);
+    if (rig && !rig.downed) rig.billboard.play(anim, force);
+  }
+
+  /** Play a one-shot animation, then return to `next`. */
+  public playOnce(id: string, anim: string, next = 'idle'): void {
+    const rig = this.rigs.get(id);
+    if (rig && !rig.downed) rig.billboard.playOnce(anim, next);
+  }
+
+  /** Height of the bottom HUD in CSS pixels; the view shifts up so it never covers the fighters. */
+  public setHudInset(px: number): void {
+    if (Math.abs(px - this.hudBottom) < 2) return;
+    this.hudBottom = px;
+    this.applyView();
+  }
+
+  private applyView(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    // Narrow screens: widen the lens until both parties fit side to side
+    const neededH = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(32)) / this.camera.aspect);
+    this.camera.fov = Math.min(72, Math.max(38, THREE.MathUtils.radToDeg(neededH)));
+    const narrow = THREE.MathUtils.clamp((1 - this.camera.aspect) / 0.5, 0, 1);
+    this.pullBack = narrow * 2.6;
+    for (const rig of this.rigs.values()) {
+      rig.basePos.x = rig.homeX * (1 - narrow * 0.34);
+      rig.auraRing.position.x = rig.basePos.x;
+      rig.selectRing.position.x = rig.basePos.x;
+      rig.phase2?.group.position.setX(rig.basePos.x);
+    }
+    const covered = this.hudBottom / h;
+    // Short screens lose a lot of height to the HUD, so pull the lens back to keep heads in frame
+    if (covered > 0.22) this.camera.fov *= 1 + (covered - 0.22) * (this.hasBoss ? 2.9 : 1.9);
+    const shift = Math.max(0, covered - 0.16) * h * 0.55;
+    this.camera.setViewOffset(w, h, 0, shift, w, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Which living enemy sits under a screen point, if any. */
+  public enemyAt(x: number, y: number): string | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1),
+      this.camera,
+    );
+    const rigs = [...this.rigs.values()].filter((r) => r.side === 'enemy' && !r.downed);
+    const hit = ray.intersectObjects(rigs.map((r) => r.billboard.mesh), false)[0];
+    return rigs.find((r) => r.billboard.mesh === hit?.object)?.stateId ?? null;
   }
 
   public lungeActor(id: string, dirX: number, amount = 1.6): void {
@@ -439,10 +641,9 @@ export class BattleStage {
     };
     const hex = colorMap[element] ?? '#f4c86a';
     const count = element === 'break' || element === 'resonance' ? 24 : 14;
-    const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 1 });
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(this.burstGeo, mat);
       mesh.position.copy(center);
       const ang = Math.random() * Math.PI * 2;
       const spd = 2.0 + Math.random() * 4.2;
@@ -478,10 +679,12 @@ export class BattleStage {
     }
   }
 
-  public projectToScreen(id: string, yOffset = 2.6): { x: number; y: number } {
+  /** Screen position of a fighter; `heightFrac` 0 = feet, 1 = top of the sprite cell. */
+  public projectToScreen(id: string, heightFrac: number): { x: number; y: number } {
     const rig = this.rigs.get(id);
     if (!rig) return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-    const v = rig.basePos.clone().add(new THREE.Vector3(0, yOffset, 0));
+    const v = this.tmp.copy(rig.basePos);
+    v.y += rig.worldHeight * heightFrac;
     v.project(this.camera);
     return {
       x: (v.x * 0.5 + 0.5) * window.innerWidth,
@@ -490,16 +693,22 @@ export class BattleStage {
   }
 
   private resize(): void {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.applyView();
+    this.post.setSize(window.innerWidth, window.innerHeight);
   }
 
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResizeBound);
+    for (const rig of this.rigs.values()) {
+      rig.billboard.dispose();
+      rig.phase2?.dispose();
+    }
+    disposeTree(this.scene);
+    this.burstGeo.dispose();
+    this.post.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }
