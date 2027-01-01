@@ -77,7 +77,7 @@ export interface EnemyTemplate {
   isBoss?: boolean;
 }
 
-export type EncounterId = 'moths' | 'hound_moth' | 'mire_hound' | 'carillon' | 'boss';
+export type EncounterId = 'moths' | 'hound_moth' | 'mire_hound' | 'carillon' | 'belfry' | 'boss';
 
 export interface EncounterDef {
   id: EncounterId;

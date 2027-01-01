@@ -591,7 +591,7 @@ export const ZONES: Record<ZoneId, ZoneDef> = {
         patrolAxis: 'x',
         patrolRange: 1.2,
         speed: 1.1,
-        encounter: 'hound_moth',
+        encounter: 'belfry',
         atlasUrl: '/assets/sprites/silenced_hound/battle.json',
         scale: 0.85,
         rewardCoins: 50,

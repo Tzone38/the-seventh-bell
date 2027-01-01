@@ -63,7 +63,11 @@ function autoplayer() {
   await ctx.addInitScript((g) => localStorage.setItem('the_seventh_bell_settings_v1', JSON.stringify({ graphicsPreset: g, battleSpeed: 2, showFps: true })), preset);
   await ctx.addInitScript(`addEventListener('DOMContentLoaded', ${autoplayer})`);
   const p = await ctx.newPage();
+  // --from <file.json> starts from a saved world state instead of a new game
+  const from = arg('from', null);
+  if (from) await ctx.addInitScript((w) => { if (!sessionStorage.seeded) { sessionStorage.seeded = 1; localStorage.setItem('the_seventh_bell_autosave_v1', w); } }, require('fs').readFileSync(from, 'utf8'));
   const errs = [];
+  let step = 'start';
   p.on('console', (m) => { const t = m.text(); if (['error', 'warning'].includes(m.type()) && !/GPU stall|AudioContext/.test(t)) { errs.push(t); log('CONSOLE', t.slice(0, 200)); } });
   p.on('pageerror', (e) => { errs.push(e.message); log('PAGEERROR', e.message); });
 
@@ -84,6 +88,7 @@ function autoplayer() {
   const hold = async (want) => { for (const k of ['a', 'd', 'w', 's', 'Shift']) { if (want.has(k) && !held.has(k)) { await p.keyboard.down(k); held.add(k); } else if (!want.has(k) && held.has(k)) { await p.keyboard.up(k); held.delete(k); } } };
   /** Walk to a spot; if a fight starts on the way, finish it and carry on. */
   async function walk(x, z, r = 0.5) {
+    step = `walk ${x},${z}`;
     const end = Date.now() + 120000;
     let px = null, still = 0;
     for (;;) {
@@ -108,14 +113,17 @@ function autoplayer() {
     log('  fight over:', res.at(-1), '| hp', i.s?.party?.rowan.hp, i.s?.party?.tamsin.hp, 'lv', i.s?.party?.rowan.level);
   }
   async function use(re) {
+    step = `use ${re}`;
     await until('prompt ' + re, (i) => re.test(i.prompt ?? ''), 15000);
     await p.keyboard.press('e'); await p.waitForTimeout(350);
   }
   const zone = (z) => until('zone ' + z, (i) => i.zone === z && !i.battle);
   const shopBuy = async () => { await until('shop', (i) => i.shop); await snap('shop'); await p.evaluate(() => document.querySelector('#shop-list button:not([disabled])')?.click()); await p.evaluate(() => document.querySelector('#shop-close').click()); };
 
+  const beat = setInterval(() => info().then((i) => log('  ..', step, JSON.stringify({ ...i, s: undefined }))).catch(() => {}), 20000);
   try {
     await p.goto(arg('url', 'http://localhost:5173/')); await p.waitForSelector('#btn-new-game'); await p.waitForTimeout(800); await snap('title');
+    if (from) { await p.click('#btn-continue'); await calm(); } else {
     await p.click('#btn-new-game'); await p.waitForTimeout(2500); await snap('opening'); await calm(); log('opening done'); await snap('town');
     for (const [n, x, z] of [['maren', null], ['tobias', -5.4, 1.5], ['brenna', -3.2, 3.1], ['nora', -0.9, 3.2], ['gideon', 2.95, 1.5], ['sela', 3.9, 3.1], ['edric', 6.1, 1.5], ['osric', 8.2, 2.9]]) { if (x === null || x === undefined) continue; await walk(x, z); await use(/Talk/); await calm(); log('talked to', n); }
     await walk(10.1, 1.6, 0.7); await use(/./); await calm(); log('forest gate locked without Tamsin:', (await info()).zone === 'town');
@@ -132,9 +140,10 @@ function autoplayer() {
     await walk(-2.0, 0.3); await use(/Talk/); await calm(); await walk(2.4, 0.2); await use(/Open/); await calm(); await walk(0, 2.0); await use(/./); await zone('forest'); await calm(); log('hidden area cleared');
     for (const [id, x, z] of [['patrol_mire', 3.4, 1.1], ['patrol_carillon', 7.3, 0.4]]) { for (let n = 0; n < 30 && !(await info()).s.defeatedEnemies.includes(id); n++) await walk(x + ((n % 3) - 1) * 0.8, z, 0.4); log('beat', id); }
     log('belfry key:', (await info()).s.hasBelfryKey);
-    await walk(9.3, 1.3); await use(/Open/); await calm();
+    }
+    await walk(9.3, 1.3); await use(/Open/); await calm(); log('clapper found');
     await walk(-9.8, 1.2); await use(/./); await zone('town'); await calm();
-    await walk(-2.2, 0.3); await use(/./); await zone('interior_shop'); await calm(); await walk(-1.2, 0.9); await use(/Talk/); await calm(); log('side quest:', (await info()).s.questStage);
+    await walk(-2.2, 0.3); await use(/./); await zone('interior_shop'); await calm(); await walk(-1.2, 0.9); await use(/Talk/); await shopBuy(); await calm(); log('side quest:', (await info()).s.questStage);
     await walk(0, 2.3); await use(/./); await zone('town'); await calm();
     await walk(1.5, 0.2); await use(/./); await zone('dungeon'); await calm(); log('belfry'); await snap('belfry');
     await walk(0, -0.6, 0.35); await use(/Ring|arch|summit/i); await calm();
@@ -146,6 +155,7 @@ function autoplayer() {
     await until('end screen', (i) => i.end, 200000); await p.waitForTimeout(1500); await snap('end'); log('END SCREEN:', (await p.textContent('#end-modal')).replace(/\s+/g, ' ').slice(0, 300));
     await p.click('#btn-dawn-town'); await calm(); await p.waitForTimeout(1500); await snap('dawn'); log('dawn town, boss defeated:', (await info()).s.bossDefeated);
   } catch (e) { errs.push(e.message); log('FAIL', e.message); }
+  clearInterval(beat);
   log('bot', JSON.stringify(await p.evaluate(() => window.__bot))); log(errs.length ? `FAILED with ${errs.length} problem(s)` : 'PASSED with no console errors');
   await b.close(); process.exit(errs.length ? 1 : 0);
 })();

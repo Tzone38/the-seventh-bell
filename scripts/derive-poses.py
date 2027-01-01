@@ -183,6 +183,22 @@ def slash(im, c, r, a0, a1):
     return under
 
 
+def point_blade(frame, length=15):
+    """The master crops two thrusts short of the sword tip: taper the blade end to a point."""
+    f = np.array(frame)
+    a = f[..., 3] > 40
+    end = np.where(a.any(0))[0].max()
+    mid = {x: np.where(a[:, x])[0].mean() for x in (end, end - length)}
+    half = len(np.where(a[:, end - length])[0]) / 2
+    slope = (mid[end] - mid[end - length]) / length
+    for x in range(end - length, end + 1):
+        t = (x - (end - length)) / length
+        for y in np.where(a[:, x])[0]:
+            if abs(y - (mid[end - length] + slope * (x - end + length))) > max(.6, half * (1 - t)):
+                f[y, x] = 0
+    return Image.fromarray(f) if isinstance(frame, Image.Image) else f
+
+
 def rowan():
     b = load("rowan_battle")
     F = {k: v[2] for k, v in b.items()}
@@ -198,6 +214,8 @@ def rowan():
     win = [F["idle"][0].copy(), cast[0].copy(), rings(cast[1].copy(), c1, [20], 2, 1), rings(cast[2].copy(), c1, [20, 30], 4, 2),
            rings(cast[1].copy(), c1, [26, 38], 5, 3), rings(cast[2].copy(), c1, [32], 4, 4)]
     at = F["attack_chain"]
+    for i in (1, 2):
+        at[i] = point_blade(at[i])
     sp = [gild(cast[0], .5), rings(gild(cast[1]), c1, [18], 3, 5), rings(gild(cast[2]), c1, [22, 34], 6, 6), gild(F["ready"][1]), gild(at[0]),
           slash(gild(at[2]), (118, 150), 104, -60, 20), gild(at[3]), slash(gild(at[4]), (120, 130), 100, -120, -30), gild(at[5]),
           slash(gild(at[6]), (118, 150), 112, -95, 38), slash(gild(at[6], .5), (118, 150), 116, -30, 38), F["ready"][0].copy()]

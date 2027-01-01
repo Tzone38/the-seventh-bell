@@ -168,7 +168,7 @@ export async function mountWorldScreen(
     if (state.bossDefeated) return 'The Seventh Bell is ringing. Say hello to the town.';
     if (!state.metTamsin) return `Ask around, then meet ${NAMES.heroes.tamsin.short} at ${NAMES.places.interiorInn}`;
     if (!state.hasBelfryKey) return `Find the ${NAMES.quests.belfryKey} on ${NAMES.places.forest}`;
-    if (!state.puzzleSolved) return `Unlock ${NAMES.places.dungeon} and wake the three bells`;
+    if (!state.puzzleSolved) return state.zone === 'dungeon' ? 'Wake the three bells' : `Unlock ${NAMES.places.dungeon}, between the shop and the inn`;
     return 'Climb through the Summit Arch';
   }
 

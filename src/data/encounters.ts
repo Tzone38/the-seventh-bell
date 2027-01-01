@@ -77,10 +77,10 @@ export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
     id: 'vesper',
     name: NAMES.enemies.boss,
     level: 5,
-    maxHp: 2750,
-    atk: 84,
-    def: 22,
-    speed: 21,
+    maxHp: 3300,
+    atk: 92,
+    def: 23,
+    speed: 22,
     guardMax: 7,
     weaknesses: ['bell', 'pierce'],
     moves: [
@@ -122,6 +122,13 @@ export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
     xp: 110,
     intro: `The ${NAMES.enemies.mireClapperElite} bars the eastern trail. Something glints on its belt.`,
     victoryText: `The construct settles into the moss and lets go of the ${NAMES.quests.belfryKey}.`,
+  },
+  belfry: {
+    id: 'belfry',
+    enemies: ['silenced_hound', 'mire_clapper'],
+    xp: 90,
+    intro: 'The hound at the stair has company. Bronze unfolds from the shadow of the wall.',
+    victoryText: 'The chamber holds its breath. Three bells wait for someone to speak first.',
   },
   boss: {
     id: 'boss',

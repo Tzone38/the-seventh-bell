@@ -37,7 +37,8 @@ function configure(texture: THREE.Texture): THREE.Texture {
 
 async function fetchSheet(metaUrl: string): Promise<ImageSheet> {
   const res = await fetch(assetUrl(metaUrl));
-  if (!res.ok) throw new Error(`Failed to fetch sprite atlas: ${metaUrl}`);
+  // A single-page host answers a missing file with index.html and status 200
+  if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`Failed to fetch sprite atlas: ${metaUrl}`);
   const meta = (await res.json()) as SpriteAtlasMeta;
 
   const image = await new THREE.ImageLoader().loadAsync(assetUrl(meta.sheet));

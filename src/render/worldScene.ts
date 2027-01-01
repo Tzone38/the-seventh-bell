@@ -24,7 +24,6 @@ import {
   createSlateRoofTexture,
   createSoftEdgeTexture,
   createWarmWindowTexture,
-  createWoodCrateTexture,
 } from './textures';
 
 export interface WorldCallbacks {
@@ -116,7 +115,7 @@ export class WorldScene {
   private smokePuffs: Array<{ mesh: THREE.Mesh; age: number; maxAge: number; driftX: number }> = [];
   private patrols: PatrolRig[] = [];
   private bellRigs: BellRig[] = [];
-  private chestMeshes = new Map<string, THREE.Mesh>();
+  private chestMeshes = new Map<string, THREE.Object3D>();
   private folk: Array<{ def: NpcDef; billboard: SpriteBillboard }> = [];
   private animatedProps: SpriteBillboard[] = [];
   private summitGlow: THREE.MeshBasicMaterial | null = null;
@@ -209,7 +208,7 @@ export class WorldScene {
       if (!this.state.openedChests.includes(it.def.id)) {
         soundEngine.playHeal();
         const lid = this.chestMeshes.get(it.def.id);
-        if (lid) lid.rotation.x = -0.9;
+        if (lid) lid.rotation.x = -1.15;
         this.cb.onChestOpen(it.def);
       }
     } else if (it.kind === 'bell') {
@@ -329,22 +328,11 @@ export class WorldScene {
     }
 
     // Populate chests
-    const crateTex = createWoodCrateTexture();
-    const chestMat = new THREE.MeshStandardMaterial({ map: crateTex, roughness: 0.72, metalness: 0.2 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: '#c7ae72', roughness: 0.35, metalness: 0.78 });
     for (const ch of def.chests) {
-      const cg = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.44, 0.58), chestMat);
-      base.position.y = 0.22;
-      base.castShadow = true;
-      cg.add(base);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.22, 0.6), trimMat);
-      lid.position.set(0, 0.5, -0.1);
-      if (this.state.openedChests.includes(ch.id)) lid.rotation.x = -0.9;
-      lid.castShadow = true;
-      cg.add(lid);
-      cg.position.set(ch.x, 0, ch.z);
-      this.worldGroup.add(cg);
+      const { group, lid } = this.buildChest();
+      group.position.set(ch.x, 0, ch.z);
+      if (this.state.openedChests.includes(ch.id)) lid.rotation.x = -1.15;
+      this.worldGroup.add(group);
       this.chestMeshes.set(ch.id, lid);
     }
 
@@ -388,6 +376,37 @@ export class WorldScene {
       })
       .catch((err) => console.error(`Prop ${name} failed to load`, err));
     return pivot;
+  }
+
+  /** A brass-bound chest: planked body, barrel lid hinged at the back. */
+  private buildChest(): { group: THREE.Group; lid: THREE.Group } {
+    const wood = new THREE.MeshStandardMaterial({ map: createPlankTexture(1, 1), color: '#c79a6a', roughness: 0.8 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#d9a94e', roughness: 0.38, metalness: 0.5, emissive: '#3a2810' });
+    const dark = new THREE.MeshStandardMaterial({ color: '#15101a', roughness: 1 });
+    const group = new THREE.Group();
+    const part = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      parent.add(m);
+      return m;
+    };
+    part(group, new THREE.BoxGeometry(0.92, 0.42, 0.56), wood, 0, 0.23, 0);
+    part(group, new THREE.BoxGeometry(0.84, 0.02, 0.48), dark, 0, 0.445, 0);
+    part(group, new THREE.BoxGeometry(0.96, 0.06, 0.6), brass, 0, 0.05, 0);
+
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.45, -0.28);
+    const barrel = (r: number, w: number) => new THREE.CylinderGeometry(r, r, w, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2);
+    part(lid, barrel(0.28, 0.92), wood, 0, 0, 0.28);
+    for (const x of [-0.36, 0.36]) {
+      part(lid, barrel(0.3, 0.09), brass, x, 0, 0.28);
+      part(group, new THREE.BoxGeometry(0.09, 0.42, 0.6), brass, x, 0.23, 0);
+    }
+    part(lid, new THREE.BoxGeometry(0.16, 0.18, 0.05), brass, 0, -0.01, 0.585);
+    part(lid, new THREE.BoxGeometry(0.035, 0.07, 0.02), dark, 0, -0.02, 0.615);
+    group.add(lid);
+    return { group, lid };
   }
 
   private addLantern(x: number, y: number, z: number, intensity = 5.5, phase = 0, color = '#f5a642', hung = false): void {
@@ -832,9 +851,42 @@ export class WorldScene {
       transparent: true,
       opacity: this.state.puzzleSolved ? 0.85 : 0.14,
     });
-    const arch = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.2), this.summitGlow);
-    arch.position.set(0, 1.6, -2.82);
-    this.worldGroup.add(arch);
+    // Pointed doorway: light inside, carved stone frame around it
+    const doorway = (w: number, h: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-w, 0);
+      shape.lineTo(-w, h * 0.58);
+      shape.quadraticCurveTo(-w, h * 0.84, 0, h);
+      shape.quadraticCurveTo(w, h * 0.84, w, h * 0.58);
+      shape.lineTo(w, 0);
+      shape.closePath();
+      return shape;
+    };
+    const frame = doorway(1.4, 3.9);
+    frame.holes.push(doorway(1.02, 3.35));
+    const frameMesh = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(frame, { depth: 0.34, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }),
+      new THREE.MeshStandardMaterial({ color: '#8b93ad', roughness: 0.85 }),
+    );
+    frameMesh.position.set(0, 0, -2.86);
+    frameMesh.castShadow = true;
+    const dark = new THREE.Mesh(new THREE.ShapeGeometry(doorway(1.04, 3.38)), new THREE.MeshBasicMaterial({ color: '#0b0e18' }));
+    dark.position.set(0, 0, -2.84);
+    this.worldGroup.add(frameMesh, dark);
+    this.summitGlow.map = createSoftEdgeTexture();
+    this.summitGlow.blending = THREE.AdditiveBlending;
+    this.summitGlow.depthWrite = false;
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4), this.summitGlow);
+    light.position.set(0, 1.5, -2.4);
+    this.worldGroup.add(light);
+    for (let i = 0; i < 3; i++) {
+      const step = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9 - i * 0.12, 0.16, 0.24),
+        new THREE.MeshStandardMaterial({ color: '#6d748f', roughness: 0.9 }),
+      );
+      step.position.set(0, 0.08 + i * 0.16, -2.3 - i * 0.16);
+      this.worldGroup.add(step);
+    }
 
     // 3 interactive hanging Resonance Bells
     const frameMat = new THREE.MeshStandardMaterial({ color: '#2b2220', roughness: 0.75 });

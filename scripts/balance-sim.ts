@@ -15,7 +15,7 @@ const PLAYERS: Player[] = [
   { name: 'timed hits off', hit: () => 'good', smart: true, rest: true, shop: false },
   { name: 'expert', hit: () => roll(0.7, 0.25), smart: true, rest: true, shop: true },
 ];
-const ROUTE: EncounterId[] = ['moths', 'hound_moth', 'mire_hound', 'carillon', 'boss'];
+const ROUTE: EncounterId[] = ['moths', 'hound_moth', 'mire_hound', 'carillon', 'belfry', 'boss'];
 
 function act(st: BattleState, me: CombatantState, p: Player): void {
   const grades = (id: string) => Array.from({ length: SKILLS[id].timedHits }, p.hit);
