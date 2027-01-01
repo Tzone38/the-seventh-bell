@@ -12,6 +12,7 @@
 
 ## Visual Art & Icons
 - Rowan Hale and the Mire Clapper: master art generated through the project reference pipeline (`ART_BIBLE.md`), packed by `scripts/pack-sprites.py`. Their later poses and Rowan's extra expressions are derived from those masters by `scripts/derive-poses.py`.
-- Tamsin Vey, Gloom-Moth, Silenced Hound, Vesper, the townsfolk, cats, trees and props: modelled from scratch as code in `scripts/sculpt/` and rendered locally to pixel art. No image service or third-party asset is involved.
+- Tamsin Vey: redrawn from Rowan's master art by `scripts/redraw_tamsin.py`, with her own hair, armour, coat and lance.
+- Gloom-Moth, Silenced Hound, Vesper, the townsfolk, cats, trees and props: modelled from scratch as code in `scripts/sculpt/` and rendered locally to pixel art. No image service or third-party asset is involved.
 - Cobblestone, timber, slate, planks, forest floor, windows and the SVG icons are generated in-engine.
 - Zero copyrighted assets, zero stock watermarks, zero paid services.

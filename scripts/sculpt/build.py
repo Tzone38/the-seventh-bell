@@ -1,6 +1,6 @@
 """Builds the sculpted creature atlases end to end.
 
-Usage: python3 scripts/sculpt/build.py <moth|hound|vesper1|vesper2|tamsin|tamsin_field|tamsin_faces|townsfolk|props> [--preview out.png]
+Usage: python3 scripts/sculpt/build.py <moth|hound|vesper1|vesper2|townsfolk|props> [--preview out.png]
 Poses are keyframes on named channels; frames between keys are eased. --preview renders a fast half-size contact
 sheet and leaves public/ alone.
 """
@@ -159,70 +159,10 @@ READY = {**STAND, "rh": (.14, .2, .24), "lh": (.36, .27, -.02), "la": .12, "lz":
          "wind": .4, "brow": .5, "hpitch": -.05}
 
 
-def tamsin():
-    R = READY
-    back = dict(rh=(-.2, .22, .3), lh=(.16, .3, .0), la=.06, lean=-.04, py=-.19, twist=-.35, rf=(-.36, 0, .13), lf=(.2, 0, -.11), wind=.1, lag=-.3)
-    thrust = dict(rh=(.4, .33, .14), grip=.36, lh=(.12, .05, -.3), la=-.04, lean=.38, py=-.24, px=.1, twist=.4, rf=(-.46, 0, .12), lf=(.45, 0, -.1), rfp=-.5, wind=1.1, lag=1.3, mouth=.5, hpitch=-.25)
-    hurt = dict(lean=-.24, hpitch=-.3, eye=1, mouth=.6, rh=(.1, .0, .38), lh=(.33, .3, -.25), la=1.25, py=-.08, rf=(-.24, 0, .11), lf=(.2, .02, -.11), wind=.7, lag=1.1, brow=-.7)
-    tired = {**STAND, "py": -.17, "lean": .34, "hpitch": .22, "rh": (.42, .24, .12), "lh": (.28, .0, -.1), "la": 1.6, "lz": .0, "grip": .2, "rf": (-.26, 0, .12), "lf": (.25, 0, -.11), "eye": .35, "brow": -.7, "mouth": .25, "wind": .05}
-    down = dict(roll=1.47, shift=.82, lift=.13, py=-.02, lean=.0, hpitch=.1, rh=(.1, .05, .36), lh=(.13, .08, -.34), la=1.5, lz=.0, grip=.1, rf=(.02, 0, .12), lf=(.17, .12, -.12), eye=1, mouth=.1, wind=0, lag=0, brow=-.4)
-    win = {**STAND, "rh": (.14, .3, .36), "la": 1.57, "lz": .05, "grip": .28, "lh": (.06, -.06, -.24), "smile": 1, "brow": 0, "rf": (-.1, 0, .12), "lf": (.1, 0, -.12), "hyaw": -.35, "wind": .35}
-    cast = {**STAND, "rh": (.44, .16, .1), "la": 1.57, "lz": .0, "grip": .34, "lh": (.2, .66, -.34), "glow": .1, "lean": -.03, "rf": (-.2, 0, .12), "lf": (.18, 0, -.11), "brow": .3}
-    guard = {**STAND, "rh": (.25, .12, .22), "lh": (.33, .44, -.1), "la": 1.02, "lz": -.25, "grip": -.02, "lean": .08, "py": -.17, "rf": (-.3, 0, .13), "lf": (.24, 0, -.12), "brow": .7, "hpitch": .08}
-    return dict(creature="human", out="tamsin/battle", id="tamsin_battle", cell=304, unit=256, anchor=[152, 260], view=[.06, .98, 1.3775, .72], pitch=.1, flat=flat, anims=dict(
-        idle=(7, True, breathe(STAND, 6)),
-        ready=(8, True, breathe(READY, 6, 1.2)),
-        attack_chain=(13, False, act(10, (0, {}), (1, back), (2, {**back, "rh": (-.24, .22, .3)}), (3, thrust), (4, {**thrust, "px": .12}),
-            (5, dict(grip=.55, rh=(.2, .55, .3), lh=(.28, .5, -.05), la=1.5, lean=-.02, py=-.1, px=.04, twist=-.2, lf=(.22, 0, -.1), rf=(-.2, 0, .12), rfp=0, wind=.2, hpitch=-.1)),
-            (6, dict(rh=(.05, .86, .18), lh=(.2, .8, -.06), la=2.1, lean=-.16, py=-.02, lag=-.4)),
-            (7, dict(grip=.2, rh=(.38, .2, .16), lh=(.34, .22, -.06), la=-.5, lean=.42, py=-.22, px=.1, twist=.15, lf=(.42, 0, -.1), rf=(-.34, 0, .12), rfp=-.4, wind=1, lag=1.2)),
-            (8, {}), (9, {**R, "px": 0}), base=R)),
-        cast=(8, False, act(6, (0, dict(glow=0, lh=(.15, .1, -.26))), (1, dict(lh=(.2, .66, -.34), glow=.05)), (3, dict(glow=.9, eye=1, wind=.8, lag=.9, hpitch=-.12)), (5, dict(glow=.5, eye=0, wind=.5)), base=cast)),
-        guard=(7, True, breathe(guard, 4, .7)),
-        hurt=(9, False, act(4, (0, hurt), (1, {**hurt, "lean": -.28}), (3, {k: STAND[k] for k in hurt}))),
-        low_health=(5, True, breathe(tired, 6, 2.)),
-        knocked_out=(9, False, act(5, (0, {**hurt, "lean": -.3}), (1, dict(shift=.15)), (2, {**down, "roll": .75, "shift": .5, "lift": .1, "lag": 1.2, "lf": (.3, .2, -.12)}), (4, down))),
-        victory=(8, False, act(8, (0, dict(rh=(.2, .2, .36), la=.9)), (2, dict(rh=(.14, .72, .3), la=1.57, grip=.62, lean=-.06, hpitch=-.2, wind=.7, lag=.8)), (4, {**win, "eye": 1}), (7, {**win, "eye": 0, "blush": 1}), base=win)),
-        special=(12, False, act(12, (0, dict(py=-.3, lean=.3, rf=(-.25, 0, .13), lf=(.25, 0, -.11), glow=.1, la=.3)), (1, dict(glow=.4, grip=.3)), (2, dict(glow=0)),
-            (3, dict(lift=.1, py=-.04, lean=-.2, rf=(-.34, .2, .12), lf=(.1, .34, -.1), rfp=-.8, lfp=-.5, rh=(-.02, .78, .22), lh=(.22, .84, -.04), la=2.4, grip=.5, glow=0, wind=.1, lag=-.8, mouth=.7)),
-            (4, dict(lift=.13, la=2.3)), (6, dict(lift=.06, rh=(.4, .36, .15), grip=.2, lh=(.36, .44, -.04), la=-.62, lean=.34, lf=(.34, .16, -.1), rf=(-.4, .16, .12), wind=1.3, lag=1.5, glow=.8)),
-            (7, dict(lift=0, py=-.34, lean=.5, la=-.5, rh=(.36, .16, .16), lh=(.34, .22, -.05), rf=(-.48, 0, .12), lf=(.4, 0, -.1), lfp=0, rfp=-.5, glow=1.4)),
-            (9, dict(glow=2., wind=.6, lag=.5)), (11, {**R, "glow": 0}), base=R))))
-
-
-def tamsin_field():
-    C = {**STAND, "la": 1.57, "lz": .0, "grip": .15, "rh": (.27, .1, .22), "lh": (.07, .0, -.27), "rf": (.0, 0, .1), "lf": (.02, 0, -.1), "hyaw": 0}
-
-    def gait(n, A, lift, lean, drop, wind):
-        out = []
-        for i in range(n):
-            t = TAU * i / n
-            foot = lambda a, z: (A * math.cos(a) - .02, max(0., -math.sin(a)) * lift, z)
-            pitch = lambda a: (-.55 * max(0., -math.sin(a + .5)) + .3 * max(0., math.cos(a)) ** 3) * (A / .3)
-            out.append({**C, "rf": foot(t, .08), "lf": foot(t + math.pi, -.08), "rfp": pitch(t), "lfp": pitch(t + math.pi), "py": drop + .028 * -math.cos(2 * t),
-                        "lean": lean, "twist": .16 * math.cos(t), "lh": (.06 + .24 * math.cos(t) * A / .3, .03 + .1 * abs(math.cos(t)) * A / .3, -.26),
-                        "rh": (.27 - .03 * math.cos(t), .12 + .02 * math.cos(2 * t), .22), "la": 1.57 - lean * .5, "wind": wind + .1 * math.sin(2 * t), "lag": wind * 1.3 + .25 * math.sin(2 * t + 1), "ct": i / n})
-        return out
-    idle, walk, run = breathe(C, 4, 1.3), gait(6, .27, .11, .05, -.07, .5), gait(6, .42, .24, .26, -.1, 1.25)
-    touch = act(5, (0, {}), (2, dict(lh=(.42, .42, -.14), lean=.16, hpitch=.1)), (3, {}), (4, dict(lh=C["lh"], lean=0, hpitch=0)), base=C)
-    dirs = dict(down=1.5708, right=0.12, left=3.02, up=-1.5708)
-    anims = {}
-    for n, (f, l, fr) in dict(idle=(4, True, idle), walk=(9, True, walk), run=(12, True, run), interact=(7, False, touch)).items():
-        for d, yaw in dirs.items():
-            anims[f"{n}_{d}"] = (f, l, fr, yaw)
-    return dict(creature="human", out="tamsin/field", id="tamsin_field", cell=128, crop=128, anchor=[64, 120], view=[0, .985, 1.16, 0], pitch=.12, flat=flat, anims=anims)
-
-
 FACES = dict(
     neutral=dict(brow=.15), happy=dict(smile=1, mouth=.42, browh=.7, brow=-.15, blush=1, eye=.3, htilt=.06),
     determined=dict(brow=1.25, browh=-.9, smile=-.25, hpitch=.05, eye=.12), worried=dict(brow=-1.1, browh=.6, smile=-.55, gaze=-.5, htilt=-.05, mouth=.1, eye=.05),
     hurt=dict(eye=1, brow=1., browh=-.7, mouth=.62, smile=-.5, hpitch=.14, htilt=.12), surprised=dict(browh=1.5, mouth=.72, eye=-.18, hpitch=-.05, lag=.9))
-
-
-def tamsin_faces():
-    base = {**STAND, "lance": 0, "rh": (.0, -.02, .3), "hyaw": -.12, "wind": .1}
-    return dict(creature="human", out="tamsin/portraits", id="faces", cell=256, anchor=[128, 255], view=[.0, 1.625, .375, 1.0], pitch=.02, flat=flat, split=True,
-                anims={n: (1, False, [{**base, **f}]) for n, f in FACES.items()})
 
 
 def shades(hexv, n=6):

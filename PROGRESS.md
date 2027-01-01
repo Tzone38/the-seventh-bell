@@ -33,7 +33,7 @@
 ---
 
 ## Step 3 — Vertical-Slice Battle *(STOP & LET USER PLAY)*
-- [x] **Tamsin Vey** sprites: recolour stand-in replaced in Step 7 by her own sculpted lance, field and portrait sheets
+- [x] **Tamsin Vey** sprites: recolour stand-in replaced in Step 7; redrawn on Rowan's master linework so both heroes share one style
 - [x] Build decoupled turn-based battle engine (`src/game/battle/engine.ts`): visible turn order timeline, live speed/delay preview
 - [x] Implement timed attack chains (rhythm ring adds hits & damage) + timed guarding + `Timed: ON/OFF` toggle
 - [x] Implement hidden enemy weaknesses, guard gauge break & stun (`BROKEN` skips turn & takes 1.5× damage)
@@ -85,7 +85,7 @@
 ## Step 7 — Final Art, Mobile & Balance
 
 **Art** (`scripts/sculpt/`, `scripts/derive-poses.py`)
-- [x] Tamsin: unique model, 10 battle animations, 4-direction field set, 6 portraits
+- [x] Tamsin: redrawn in Rowan's art style (`scripts/redraw_tamsin.py`), 10 battle animations, 4-direction field set, 6 portraits
 - [x] Rowan `knocked_out` / `victory` / `special` and 5 portraits, posed from his approved master
 - [x] Mire Clapper `attack` / `hurt` / `defeat`, posed from its approved master
 - [x] Gloom-Moth, Silenced Hound, Vesper Phase 1 and Phase 2
