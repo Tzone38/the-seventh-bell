@@ -1,40 +1,33 @@
 import { NAMES } from '../config/names';
 import { assetUrl } from '../config/paths';
+import { ENEMY_DATA, ROWAN_DATA, TAMSIN_DATA } from '../data/entities';
 import type { SpriteAtlasMeta } from '../game/types';
 
 interface AtlasOption {
   id: string;
   label: string;
   metaUrl: string;
-  note?: string;
 }
 
 const ATLAS_OPTIONS: AtlasOption[] = [
-  {
-    id: 'rowan_field',
-    label: `${NAMES.heroes.rowan.short} — Field (96×128)`,
-    metaUrl: '/assets/sprites/rowan/field.json',
-    note: '4 dirs: idle, walk (6f), run (6f), interact',
-  },
-  {
-    id: 'rowan_battle',
-    label: `${NAMES.heroes.rowan.short} — Battle (256×256)`,
-    metaUrl: '/assets/sprites/rowan/battle.json',
-    note: 'KO, victory & Resonance pending image-gen quota',
-  },
-  {
-    id: 'tamsin_battle',
-    label: `${NAMES.heroes.tamsin.short} — Battle (stand-in)`,
-    metaUrl: '/assets/sprites/tamsin/battle.json',
-    note: 'HSV stand-in until unique lance sheets generate',
-  },
-  {
-    id: 'mire_clapper_battle',
-    label: `${NAMES.enemies.mireClapper} (256×256)`,
-    metaUrl: '/assets/sprites/mire_clapper/battle.json',
-    note: 'Idle packed; attack/hurt/defeat pending image-gen quota',
-  },
+  ...[ROWAN_DATA, TAMSIN_DATA].flatMap((h) => [
+    { id: `${h.id}_field`, label: `${h.shortName} — Field`, metaUrl: h.fieldAtlasUrl },
+    { id: `${h.id}_battle`, label: `${h.shortName} — Battle`, metaUrl: h.battleAtlasUrl },
+  ]),
+  ...ENEMY_DATA.map((e) => ({ id: e.id, label: e.name, metaUrl: e.battleAtlasUrl })),
+  ...['maren', 'tobias', 'brenna', 'nora', 'gideon', 'sela', 'edric', 'osric', 'harrow', 'pip'].map((id) => ({
+    id: `folk_${id}`,
+    label: id === 'pip' ? NAMES.npcs.innkeeper : NAMES.npcs[id as keyof typeof NAMES.npcs],
+    metaUrl: `/assets/sprites/folk/${id}.json`,
+  })),
+  ...['pine_a', 'pine_b', 'oldtree', 'fern_a', 'fern_b', 'hearth', 'cat', 'stone', 'barrel'].map((id) => ({
+    id: `prop_${id}`,
+    label: `Prop — ${id.replace('_', ' ')}`,
+    metaUrl: `/assets/sprites/props/${id}.json`,
+  })),
 ];
+
+const EXPRESSIONS = ['neutral', 'happy', 'determined', 'worried', 'hurt', 'surprised'] as const;
 
 type BgMode = 'dark' | 'light' | 'ingame' | 'alpha';
 
@@ -60,7 +53,7 @@ async function loadAtlas(url: string): Promise<LoadedAtlas> {
   return { meta, image };
 }
 
-export async function mountViewer(container: HTMLElement): Promise<void> {
+export async function mountViewer(container: HTMLElement, signal: AbortSignal): Promise<void> {
   const loaded = new Map<string, LoadedAtlas>();
   await Promise.all(
     ATLAS_OPTIONS.map(async (opt) => {
@@ -90,8 +83,7 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
           <span>QA Gate: check foot anchor, halos, flicker, outfit consistency &amp; loops</span>
         </div>
         <div style="display:flex; gap:8px;">
-          <a href="#/battle" class="btn">⚔ Battle</a>
-          <a href="#/" class="btn btn-primary">← Back to Town</a>
+                    <a href="#/" class="btn btn-primary">Back to title</a>
         </div>
       </header>
 
@@ -107,14 +99,14 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
         </div>
 
         <div>
-          <div class="viewer-section-title">${NAMES.heroes.rowan.short} Portrait</div>
-          <div class="viewer-portrait-box">
-            <img src="./assets/sprites/rowan/portraits/neutral.png" alt="Rowan neutral portrait" />
-            <div class="viewer-note">
-              <strong>neutral</strong> (256×256)<br />
-              5 other expressions pending image-gen quota
-            </div>
-          </div>
+          <div class="viewer-section-title">Portraits</div>
+          ${['rowan', 'tamsin']
+            .map(
+              (h) => `<div class="viewer-faces">${EXPRESSIONS.map(
+                (e) => `<figure><img src="./assets/sprites/${h}/portraits/${e}.png" alt="${h} ${e}" /><figcaption>${e}</figcaption></figure>`,
+              ).join('')}</div>`,
+            )
+            .join('')}
         </div>
       </aside>
 
@@ -185,7 +177,9 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
         selectedAnim = anims[0];
         frameIndex = 0;
         accumMs = 0;
-        zoom = loaded.get(selectedAtlasId)!.meta.cellWidth <= 128 ? 3 : 2;
+        // Largest zoom that shows the whole cell
+        const fit = (stageCanvas.clientHeight || 400) / loaded.get(selectedAtlasId)!.meta.cellHeight;
+        zoom = fit >= 1 ? Math.min(4, Math.floor(fit)) : 0.5;
         syncToolbarActive();
         renderAtlasButtons();
         renderAnimButtons();
@@ -433,11 +427,5 @@ export async function mountViewer(container: HTMLElement): Promise<void> {
   }
   rafId = requestAnimationFrame(tick);
 
-  window.addEventListener(
-    'beforeunload',
-    () => {
-      cancelAnimationFrame(rafId);
-    },
-    { once: true },
-  );
+  signal.addEventListener('abort', () => cancelAnimationFrame(rafId));
 }

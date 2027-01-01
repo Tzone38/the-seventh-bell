@@ -1,0 +1,23 @@
+{
+  "id": "prop_barrel",
+  "sheet": "/assets/sprites/props/barrel.png",
+  "cellWidth": 128,
+  "cellHeight": 128,
+  "anchorX": 64,
+  "anchorY": 106,
+  "animations": {
+    "idle": {
+      "fps": 6,
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 128,
+          "h": 128,
+          "durationMs": 167
+        }
+      ]
+    }
+  }
+}

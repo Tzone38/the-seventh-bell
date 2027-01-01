@@ -191,9 +191,10 @@ export const ITEMS: Record<string, ItemDef> = {
   amber_draught: {
     id: 'amber_draught',
     name: NAMES.items.amberDraught,
-    description: 'Restores 115 HP to one ally.',
+    description: 'Restores 115 HP to one ally. Revives a fallen hero.',
     target: 'ally_single',
     healHp: 115,
+    revives: true,
     initialCount: 4,
   },
   resin_tonic: {

@@ -1,0 +1,58 @@
+{
+  "id": "prop_hearth",
+  "sheet": "/assets/sprites/props/hearth.png",
+  "cellWidth": 256,
+  "cellHeight": 256,
+  "anchorX": 128,
+  "anchorY": 247,
+  "animations": {
+    "idle": {
+      "fps": 9,
+      "loop": true,
+      "frames": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 256,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 512,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 768,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 1024,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 1280,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        }
+      ]
+    }
+  }
+}

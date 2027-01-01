@@ -1,0 +1,133 @@
+import { NAMES } from '../config/names';
+import type { EncounterDef, EncounterId, EnemyTemplate } from '../game/battle/types';
+
+const M = NAMES.enemyMoves;
+
+export const ENEMY_TEMPLATES: Record<string, EnemyTemplate> = {
+  gloom_moth: {
+    id: 'gloom_moth',
+    name: NAMES.enemies.lanternMoth,
+    level: 1,
+    maxHp: 165,
+    atk: 50,
+    def: 8,
+    speed: 18,
+    guardMax: 2,
+    weaknesses: ['fire', 'steel'],
+    moves: [
+      { name: M.wingCut, power: 1.0, weight: 3 },
+      { name: M.dustVeil, power: 0.7, weight: 1, applyStatus: { id: 'echo', turns: 3, value: 12 } },
+    ],
+    atlasUrl: '/assets/sprites/gloom_moth/battle.json',
+    scale: 0.92,
+  },
+  silenced_hound: {
+    id: 'silenced_hound',
+    name: NAMES.enemies.hushHound,
+    level: 2,
+    maxHp: 250,
+    atk: 60,
+    def: 11,
+    speed: 22,
+    guardMax: 3,
+    weaknesses: ['bell', 'pierce'],
+    moves: [
+      { name: M.hushBite, power: 1.0, weight: 3 },
+      { name: M.muteRush, power: 1.3, weight: 1 },
+    ],
+    atlasUrl: '/assets/sprites/silenced_hound/battle.json',
+    scale: 0.95,
+  },
+  mire_clapper: {
+    id: 'mire_clapper',
+    name: NAMES.enemies.mireClapper,
+    level: 2,
+    maxHp: 360,
+    atk: 74,
+    def: 14,
+    speed: 15,
+    guardMax: 3,
+    weaknesses: ['bell', 'fire'],
+    moves: [
+      { name: M.bronzeSlam, power: 1.0, weight: 2 },
+      { name: M.crackedToll, power: 1.3, weight: 1 },
+    ],
+    atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+    scale: 1.0,
+  },
+  mire_clapper_elite: {
+    id: 'mire_clapper_elite',
+    name: NAMES.enemies.mireClapperElite,
+    level: 3,
+    maxHp: 540,
+    atk: 86,
+    def: 17,
+    speed: 16,
+    guardMax: 4,
+    weaknesses: ['pierce', 'bell'],
+    moves: [
+      { name: M.bronzeSlam, power: 1.0, weight: 2 },
+      { name: M.crackedToll, power: 0.85, weight: 1, hitsAll: true },
+    ],
+    atlasUrl: '/assets/sprites/mire_clapper/battle.json',
+    scale: 1.14,
+    tintHex: '#b4c6ee',
+  },
+  vesper: {
+    id: 'vesper',
+    name: NAMES.enemies.boss,
+    level: 5,
+    maxHp: 2750,
+    atk: 84,
+    def: 22,
+    speed: 21,
+    guardMax: 7,
+    weaknesses: ['bell', 'pierce'],
+    moves: [
+      { name: M.spireLash, power: 1.05, weight: 3 },
+      { name: M.hollowKnell, power: 0.78, weight: 1, hitsAll: true, applyStatus: { id: 'echo', turns: 2, value: 14 } },
+    ],
+    atlasUrl: '/assets/sprites/vesper/phase1.json',
+    phase2AtlasUrl: '/assets/sprites/vesper/phase2.json',
+    scale: 1.56,
+    isBoss: true,
+  },
+};
+
+export const ENCOUNTERS: Record<EncounterId, EncounterDef> = {
+  moths: {
+    id: 'moths',
+    enemies: ['gloom_moth', 'gloom_moth'],
+    xp: 70,
+    intro: 'Pale wings fold out of the dark, drinking the lantern light.',
+    victoryText: 'The lanterns along the path burn a little brighter.',
+  },
+  hound_moth: {
+    id: 'hound_moth',
+    enemies: ['silenced_hound', 'gloom_moth'],
+    xp: 80,
+    intro: 'A hound lunges from the reeds. Its bark makes no sound at all.',
+    victoryText: 'Somewhere in the pines, a real dog finally barks.',
+  },
+  mire_hound: {
+    id: 'mire_hound',
+    enemies: ['mire_clapper', 'silenced_hound'],
+    xp: 90,
+    intro: 'Bronze drags through wet leaves. Something keeps pace beside it.',
+    victoryText: 'The trail is quiet again, in the ordinary way.',
+  },
+  carillon: {
+    id: 'carillon',
+    enemies: ['mire_clapper_elite', 'mire_clapper'],
+    xp: 110,
+    intro: `The ${NAMES.enemies.mireClapperElite} bars the eastern trail. Something glints on its belt.`,
+    victoryText: `The construct settles into the moss and lets go of the ${NAMES.quests.belfryKey}.`,
+  },
+  boss: {
+    id: 'boss',
+    enemies: ['vesper'],
+    xp: 300,
+    intro: `${NAMES.enemies.boss} descends from the cracked spire!`,
+    victoryText: 'High above the canal, the Seventh Bell draws its first breath in three winters.',
+  },
+};

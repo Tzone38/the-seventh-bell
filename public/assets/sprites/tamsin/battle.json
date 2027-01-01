@@ -7,7 +7,7 @@
   "anchorY": 236,
   "animations": {
     "idle": {
-      "fps": 5,
+      "fps": 7,
       "loop": true,
       "frames": [
         {
@@ -15,33 +15,47 @@
           "y": 0,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 143
         },
         {
           "x": 256,
           "y": 0,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 143
         },
         {
           "x": 512,
           "y": 0,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 143
         },
         {
           "x": 768,
           "y": 0,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 143
+        },
+        {
+          "x": 1024,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 143
+        },
+        {
+          "x": 1280,
+          "y": 0,
+          "w": 256,
+          "h": 256,
+          "durationMs": 143
         }
       ]
     },
     "ready": {
-      "fps": 4,
+      "fps": 8,
       "loop": true,
       "frames": [
         {
@@ -49,33 +63,47 @@
           "y": 256,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 125
         },
         {
           "x": 256,
           "y": 256,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 125
         },
         {
           "x": 512,
           "y": 256,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 125
         },
         {
           "x": 768,
           "y": 256,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 125
+        },
+        {
+          "x": 1024,
+          "y": 256,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1280,
+          "y": 256,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
         }
       ]
     },
     "attack_chain": {
-      "fps": 10,
+      "fps": 13,
       "loop": false,
       "frames": [
         {
@@ -83,95 +111,123 @@
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 256,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 512,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 768,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 1024,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 1280,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 1536,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
         },
         {
           "x": 1792,
           "y": 512,
           "w": 256,
           "h": 256,
-          "durationMs": 100
+          "durationMs": 77
+        },
+        {
+          "x": 2048,
+          "y": 512,
+          "w": 256,
+          "h": 256,
+          "durationMs": 77
+        },
+        {
+          "x": 2304,
+          "y": 512,
+          "w": 256,
+          "h": 256,
+          "durationMs": 77
         }
       ]
     },
     "cast": {
-      "fps": 5,
-      "loop": true,
+      "fps": 8,
+      "loop": false,
       "frames": [
         {
           "x": 0,
           "y": 768,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 125
         },
         {
           "x": 256,
           "y": 768,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 125
         },
         {
           "x": 512,
           "y": 768,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 125
         },
         {
           "x": 768,
           "y": 768,
           "w": 256,
           "h": 256,
-          "durationMs": 200
+          "durationMs": 125
+        },
+        {
+          "x": 1024,
+          "y": 768,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1280,
+          "y": 768,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
         }
       ]
     },
     "guard": {
-      "fps": 4,
+      "fps": 7,
       "loop": true,
       "frames": [
         {
@@ -179,33 +235,33 @@
           "y": 1024,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 143
         },
         {
           "x": 256,
           "y": 1024,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 143
         },
         {
           "x": 512,
           "y": 1024,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 143
         },
         {
           "x": 768,
           "y": 1024,
           "w": 256,
           "h": 256,
-          "durationMs": 250
+          "durationMs": 143
         }
       ]
     },
     "hurt": {
-      "fps": 6,
+      "fps": 9,
       "loop": false,
       "frames": [
         {
@@ -213,26 +269,33 @@
           "y": 1280,
           "w": 256,
           "h": 256,
-          "durationMs": 167
+          "durationMs": 111
         },
         {
           "x": 256,
           "y": 1280,
           "w": 256,
           "h": 256,
-          "durationMs": 167
+          "durationMs": 111
         },
         {
           "x": 512,
           "y": 1280,
           "w": 256,
           "h": 256,
-          "durationMs": 167
+          "durationMs": 111
+        },
+        {
+          "x": 768,
+          "y": 1280,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
         }
       ]
     },
     "low_health": {
-      "fps": 3,
+      "fps": 5,
       "loop": true,
       "frames": [
         {
@@ -240,21 +303,235 @@
           "y": 1536,
           "w": 256,
           "h": 256,
-          "durationMs": 333
+          "durationMs": 200
         },
         {
           "x": 256,
           "y": 1536,
           "w": 256,
           "h": 256,
-          "durationMs": 333
+          "durationMs": 200
         },
         {
           "x": 512,
           "y": 1536,
           "w": 256,
           "h": 256,
-          "durationMs": 333
+          "durationMs": 200
+        },
+        {
+          "x": 768,
+          "y": 1536,
+          "w": 256,
+          "h": 256,
+          "durationMs": 200
+        },
+        {
+          "x": 1024,
+          "y": 1536,
+          "w": 256,
+          "h": 256,
+          "durationMs": 200
+        },
+        {
+          "x": 1280,
+          "y": 1536,
+          "w": 256,
+          "h": 256,
+          "durationMs": 200
+        }
+      ]
+    },
+    "knocked_out": {
+      "fps": 9,
+      "loop": false,
+      "frames": [
+        {
+          "x": 0,
+          "y": 1792,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 256,
+          "y": 1792,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 512,
+          "y": 1792,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 768,
+          "y": 1792,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        },
+        {
+          "x": 1024,
+          "y": 1792,
+          "w": 256,
+          "h": 256,
+          "durationMs": 111
+        }
+      ]
+    },
+    "victory": {
+      "fps": 8,
+      "loop": false,
+      "frames": [
+        {
+          "x": 0,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 256,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 512,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 768,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1024,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1280,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1536,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        },
+        {
+          "x": 1792,
+          "y": 2048,
+          "w": 256,
+          "h": 256,
+          "durationMs": 125
+        }
+      ]
+    },
+    "special": {
+      "fps": 12,
+      "loop": false,
+      "frames": [
+        {
+          "x": 0,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 256,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 512,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 768,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 1024,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 1280,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 1536,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 1792,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 2048,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 2304,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 2560,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
+        },
+        {
+          "x": 2816,
+          "y": 2304,
+          "w": 256,
+          "h": 256,
+          "durationMs": 83
         }
       ]
     }

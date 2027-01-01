@@ -119,3 +119,13 @@ All sprites and world textures should snap toward this cohesive palette (no neon
 4. **QA Gate (`/viewer`):**
    - Every packed animation is inspected in `/viewer` against **light**, **dark**, and **in-game** backgrounds.
    - Reject and regenerate any frame showing: sliding feet, scale flicker, edge halos, drifted outfit details, or popped loop transitions.
+
+---
+
+## Sculpt Pipeline (code-modelled sprites)
+
+Characters made after Step 6 are signed-distance models in `scripts/sculpt/*.glsl`. One model renders every pose, so face, outfit and proportions cannot drift.
+
+1. `build.py` holds the keyframed poses; `render.mjs` renders them in headless Chromium; `pack.py` snaps them to the palette ramps, inks the outline and writes the atlas.
+2. `python3 scripts/sculpt/build.py tamsin --preview /tmp/t.png` gives a fast contact sheet. Without `--preview` it writes to `public/assets/sprites/`.
+3. Sheets that need room for a weapon swing use a larger cell plus `unitHeight` in the JSON, which keeps the on-screen scale of a 256px cell.

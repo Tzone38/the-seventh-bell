@@ -6,7 +6,7 @@
 export const NAMES = {
   game: {
     title: 'The Seventh Bell',
-    subtitle: 'Tech Demo — Vertical Slice',
+    subtitle: 'An original JRPG tech demo',
   },
   heroes: {
     rowan: {
@@ -46,6 +46,7 @@ export const NAMES = {
   quests: {
     missingClapper: 'The Missing Clapper',
     clapperItem: 'Silver-Tongued Clapper',
+    belfryKey: 'Belfry Key',
   },
   enemies: {
     mireClapper: 'Mire Clapper',
@@ -53,6 +54,17 @@ export const NAMES = {
     lanternMoth: 'Gloom-Moth',
     hushHound: 'Silenced Hound',
     boss: 'Vesper, The Unrung',
+  },
+  enemyMoves: {
+    bronzeSlam: 'Bronze Slam',
+    crackedToll: 'Cracked Toll',
+    dustVeil: 'Gloomdust Veil',
+    wingCut: 'Ashwing Cut',
+    hushBite: 'Hush Bite',
+    muteRush: 'Muted Rush',
+    spireLash: 'Spire Lash',
+    hollowKnell: 'Hollow Knell',
+    greatHush: 'GREAT HUSH',
   },
   skills: {
     // Rowan

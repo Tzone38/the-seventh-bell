@@ -7,21 +7,45 @@ export interface LoadedSpriteSheet {
   texture: THREE.Texture;
 }
 
-export async function loadSpriteSheet(metaUrl: string): Promise<LoadedSpriteSheet> {
-  const res = await fetch(assetUrl(metaUrl));
-  if (!res.ok) throw new Error(`Failed to fetch sprite atlas: ${metaUrl}`);
-  const meta = (await res.json()) as SpriteAtlasMeta;
+const sheetCache = new Map<string, Promise<ImageSheet>>();
 
-  const loader = new THREE.TextureLoader();
-  const texture = await loader.loadAsync(assetUrl(meta.sheet));
+interface ImageSheet {
+  meta: SpriteAtlasMeta;
+  image: HTMLImageElement;
+}
+
+/** Atlas JSON + image are cached for the session; each caller gets its own GPU texture. */
+export async function loadSpriteSheet(metaUrl: string): Promise<LoadedSpriteSheet> {
+  let pending = sheetCache.get(metaUrl);
+  if (!pending) {
+    pending = fetchSheet(metaUrl);
+    sheetCache.set(metaUrl, pending);
+    pending.catch(() => sheetCache.delete(metaUrl));
+  }
+  const { meta, image } = await pending;
+  return { meta, texture: configure(new THREE.Texture(image)) };
+}
+
+function configure(texture: THREE.Texture): THREE.Texture {
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
-
-  return { meta, texture };
+  return texture;
 }
+
+async function fetchSheet(metaUrl: string): Promise<ImageSheet> {
+  const res = await fetch(assetUrl(metaUrl));
+  if (!res.ok) throw new Error(`Failed to fetch sprite atlas: ${metaUrl}`);
+  const meta = (await res.json()) as SpriteAtlasMeta;
+
+  const image = await new THREE.ImageLoader().loadAsync(assetUrl(meta.sheet));
+  return { meta, image };
+}
+
+/** Share of its own colour a sprite shows regardless of scene light. */
+export const SPRITE_SELF_LIGHT = 0.34;
 
 /**
  * Foot-anchored pixel-art billboard mesh for Three.js diorama scenes.
@@ -38,6 +62,8 @@ export class SpriteBillboard {
   private frameIdx = 0;
   private accumMs = 0;
   private doneOnce = false;
+  private nextAnim: string | null = null;
+  private readonly contactMat: THREE.MeshBasicMaterial;
 
   constructor(sheet: LoadedSpriteSheet, worldHeight = 1.95) {
     this.meta = sheet.meta;
@@ -45,8 +71,9 @@ export class SpriteBillboard {
     this.texture.needsUpdate = true;
 
     const aspect = sheet.meta.cellWidth / sheet.meta.cellHeight;
-    const planeW = worldHeight * aspect;
-    const planeH = worldHeight;
+    // Sheets with roomier cells (wide weapon swings) keep their scale through unitHeight
+    const planeH = (worldHeight * sheet.meta.cellHeight) / (sheet.meta.unitHeight ?? sheet.meta.cellHeight);
+    const planeW = planeH * aspect;
 
     const geo = new THREE.PlaneGeometry(planeW, planeH);
     // Shift geometry so the exact foot baseline (anchorY) sits at y = 0
@@ -62,13 +89,17 @@ export class SpriteBillboard {
       side: THREE.DoubleSide,
     });
 
+    // Lift sprites slightly out of the scene lighting so faces stay readable at night
+    this.material.emissiveMap = this.texture;
+    this.setFlash(0);
+
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = false;
     this.group.add(this.mesh);
 
     // Subtle soft contact shadow disc grounded cleanly beneath the boots
-    const shadowGeo = new THREE.CircleGeometry(planeW * 0.28, 20);
+    const shadowGeo = new THREE.CircleGeometry(Math.min(planeW, worldHeight) * 0.28, 20);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
       color: 0x0a0d16,
@@ -77,6 +108,7 @@ export class SpriteBillboard {
       depthWrite: false,
     });
     const contact = new THREE.Mesh(shadowGeo, shadowMat);
+    this.contactMat = shadowMat;
     contact.position.y = 0.02;
     this.group.add(contact);
 
@@ -91,7 +123,43 @@ export class SpriteBillboard {
     this.frameIdx = 0;
     this.accumMs = 0;
     this.doneOnce = false;
+    this.nextAnim = null;
     this.applyFrameUV();
+  }
+
+  public has(name: string): boolean {
+    return Boolean(this.meta.animations[name]);
+  }
+
+  public current(): string {
+    return this.currentAnim;
+  }
+
+  /** Play a one-shot animation, then settle into `next`. */
+  public playOnce(name: string, next: string): void {
+    if (!this.has(name)) return;
+    this.play(name, true);
+    this.nextAnim = next;
+  }
+
+  /** 0 = normal, 1 = full white-hot hit flash. */
+  public setFlash(amount: number): void {
+    this.material.emissive.setScalar(1);
+    this.material.emissiveIntensity = SPRITE_SELF_LIGHT + amount * 2.2;
+  }
+
+  /** Fade the sprite and its contact shadow together. */
+  public setOpacity(o: number): void {
+    this.material.opacity = o;
+    this.material.alphaTest = 0.45 * o;
+    this.contactMat.opacity = 0.42 * o;
+  }
+
+  public dispose(): void {
+    this.texture.dispose();
+    this.material.dispose();
+    this.mesh.geometry.dispose();
+    this.contactMat.dispose();
   }
 
   public isFinished(): boolean {
@@ -112,6 +180,10 @@ export class SpriteBillboard {
         this.frameIdx = 0;
       } else {
         this.doneOnce = true;
+        if (this.nextAnim) {
+          this.play(this.nextAnim, true);
+          return;
+        }
       }
       this.applyFrameUV();
     }

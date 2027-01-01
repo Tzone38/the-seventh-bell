@@ -1,7 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { soundEngine } from '../audio/soundEngine';
 import { ZONES } from '../data/worldData';
 import { pollGamepad } from '../game/gamepad';
@@ -16,13 +13,16 @@ import type {
   ZoneDef,
   ZoneId,
 } from '../game/world/types';
-import { createNpcSpriteGroup } from './npcSprite';
+import { PostPipeline, disposeTree } from './postfx';
 import { SpriteBillboard, loadSpriteSheet } from './spriteBillboard';
 import {
   createCanalWallTexture,
   createCobblestoneTexture,
+  createForestFloorTexture,
+  createPlankTexture,
   createPlasterTimberTexture,
   createSlateRoofTexture,
+  createSoftEdgeTexture,
   createWarmWindowTexture,
   createWoodCrateTexture,
 } from './textures';
@@ -33,7 +33,8 @@ export interface WorldCallbacks {
   onTalkNpc: (npc: NpcDef) => void;
   onChestOpen: (chest: ChestDef) => void;
   onBellRing: (bell: BellSwitchDef) => void;
-  onLockedSummit: () => void;
+  onSummit: () => void;
+  onLockedPortal: (portal: PortalDef) => void;
   onEncounter: (enemy: PatrolEnemyDef, firstStrike: boolean) => void;
   onFps: (fps: number) => void;
 }
@@ -60,20 +61,39 @@ type Interactable =
   | { kind: 'chest'; def: ChestDef; x: number; z: number; label: string }
   | { kind: 'bell'; def: BellSwitchDef; x: number; z: number; label: string };
 
+/** A real bell profile: crown, shoulder, waist and flared lip. Centred on y = 0. */
+function createBellGeometry(radius: number, height: number): THREE.LatheGeometry {
+  const profile: Array<[number, number]> = [
+    [0.0, 1.0], [0.16, 1.0], [0.18, 0.94], [0.42, 0.9], [0.54, 0.8], [0.58, 0.62],
+    [0.64, 0.4], [0.76, 0.2], [0.94, 0.07], [1.0, 0.0], [0.9, 0.0], [0.72, 0.16],
+  ];
+  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x * radius, (y - 0.5) * height)), 20);
+}
+
+function interiorWall(): THREE.CanvasTexture {
+  const tex = createPlasterTimberTexture();
+  tex.repeat.set(3, 1);
+  return tex;
+}
+
 export class WorldScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly composer: EffectComposer;
-  private readonly bloomPass: UnrealBloomPass;
+  private readonly post: PostPipeline;
   private readonly worldGroup = new THREE.Group();
 
   private rowan!: SpriteBillboard;
+  private tamsin!: SpriteBillboard;
+  private tamsinFacing: Direction = 'down';
+  /** Rowan's recent positions; Tamsin walks the same line a few steps behind. */
+  private trail: THREE.Vector2[] = [];
+  private zoneTime = 0;
+  private loadToken = 0;
   private currentZone: ZoneDef;
   private facing: Direction = 'down';
   private interacting = false;
   private modalOpen = false;
-  private preset: GraphicsPreset = 'high';
   private disposed = false;
   private rafId = 0;
   private lastTs = performance.now();
@@ -81,7 +101,7 @@ export class WorldScene {
   private fpsAccum = 0;
 
   private readonly keys = new Set<string>();
-  private readonly touchDirs = new Set<string>();
+  private readonly touchVec = new THREE.Vector2();
   private activeInteractable: Interactable | null = null;
   private lastPrompt: string | null = null;
 
@@ -97,10 +117,10 @@ export class WorldScene {
   private patrols: PatrolRig[] = [];
   private bellRigs: BellRig[] = [];
   private chestMeshes = new Map<string, THREE.Mesh>();
-  private npcGroups: Array<{ group: THREE.Group; phase: number }> = [];
+  private folk: Array<{ def: NpcDef; billboard: SpriteBillboard }> = [];
+  private animatedProps: SpriteBillboard[] = [];
   private summitGlow: THREE.MeshBasicMaterial | null = null;
 
-  private mireSheetPromise: ReturnType<typeof loadSpriteSheet>;
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
   private readonly onKeyUpBound: (e: KeyboardEvent) => void;
   private readonly onResizeBound: () => void;
@@ -111,27 +131,16 @@ export class WorldScene {
     private readonly cb: WorldCallbacks,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
 
     this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 120);
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.38,
-      0.65,
-      0.75,
-    );
-    this.composer.addPass(this.bloomPass);
+    this.post = new PostPipeline(this.renderer, this.scene, this.camera, true);
+    this.post.setSize(window.innerWidth, window.innerHeight);
 
     this.scene.add(this.worldGroup);
     this.currentZone = ZONES[state.zone];
-    this.mireSheetPromise = loadSpriteSheet('/assets/sprites/mire_clapper/battle.json');
 
     this.onKeyDownBound = (e) => this.handleKeyDown(e);
     this.onKeyUpBound = (e) => this.keys.delete(e.key.toLowerCase());
@@ -142,7 +151,13 @@ export class WorldScene {
   }
 
   public async init(): Promise<void> {
-    const rowanSheet = await loadSpriteSheet('/assets/sprites/rowan/field.json');
+    const [rowanSheet, tamsinSheet] = await Promise.all([
+      loadSpriteSheet('/assets/sprites/rowan/field.json'),
+      loadSpriteSheet('/assets/sprites/tamsin/field.json'),
+    ]);
+    if (this.disposed) return;
+    this.tamsin = new SpriteBillboard(tamsinSheet, 2.0);
+    this.scene.add(this.tamsin.group);
     this.rowan = new SpriteBillboard(rowanSheet, 2.02);
     this.scene.add(this.rowan.group);
     await this.loadZone(this.state.zone, this.state.playerX, this.state.playerZ);
@@ -153,13 +168,19 @@ export class WorldScene {
     this.modalOpen = open;
     if (open) {
       this.keys.clear();
-      this.touchDirs.clear();
+      this.touchVec.set(0, 0);
+      this.lastPrompt = null;
     }
   }
 
-  public setTouchDir(dir: string, pressed: boolean): void {
-    if (pressed) this.touchDirs.add(dir);
-    else this.touchDirs.delete(dir);
+  /** Analog stick input, each axis -1..1. Pushing to the rim runs. */
+  public setTouchVector(x: number, y: number): void {
+    this.touchVec.set(x, y);
+  }
+
+  /** Bring Tamsin in behind Rowan when she joins mid-scene. */
+  public refreshParty(): void {
+    void this.loadZone(this.state.zone, this.state.playerX, this.state.playerZ);
   }
 
   public triggerInteract(): void {
@@ -174,11 +195,12 @@ export class WorldScene {
       soundEngine.playMenuClick();
       this.cb.onTalkNpc(it.def);
     } else if (it.kind === 'portal') {
-      if (it.def.requiresPuzzle && !this.state.puzzleSolved) {
+      if (it.def.requiresPuzzle) {
+        if (!this.state.puzzleSolved) soundEngine.playGuardClang();
+        this.cb.onSummit();
+      } else if (!this.isPortalOpen(it.def)) {
         soundEngine.playGuardClang();
-        this.cb.onLockedSummit();
-      } else if (it.def.requiresPuzzle && this.state.puzzleSolved) {
-        this.cb.onLockedSummit();
+        this.cb.onLockedPortal(it.def);
       } else {
         soundEngine.playMenuClick();
         void this.loadZone(it.def.targetZone, it.def.spawnX, it.def.spawnZ);
@@ -198,31 +220,14 @@ export class WorldScene {
     }
   }
 
+  private isPortalOpen(p: PortalDef): boolean {
+    if (p.requires === 'tamsin') return this.state.metTamsin;
+    if (p.requires === 'belfry_key') return this.state.hasBelfryKey || this.state.bossDefeated;
+    return true;
+  }
+
   public setPreset(p: GraphicsPreset): void {
-    this.preset = p;
-    if (p === 'low') {
-      this.renderer.setPixelRatio(1);
-      this.renderer.shadowMap.enabled = false;
-      this.bloomPass.enabled = false;
-      if (this.rainLines) this.rainLines.visible = false;
-      if (this.fireflies) this.fireflies.visible = false;
-    } else if (p === 'medium') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-      this.renderer.shadowMap.enabled = true;
-      this.bloomPass.enabled = true;
-      this.bloomPass.strength = 0.28;
-      if (this.rainLines) this.rainLines.visible = true;
-      if (this.fireflies) this.fireflies.visible = true;
-    } else {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.renderer.shadowMap.enabled = true;
-      this.bloomPass.enabled = true;
-      this.bloomPass.strength = 0.38;
-      if (this.rainLines) this.rainLines.visible = true;
-      if (this.fireflies) this.fireflies.visible = true;
-    }
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.post.setPreset(p);
   }
 
   public updatePuzzleGlow(): void {
@@ -237,17 +242,26 @@ export class WorldScene {
   }
 
   public async loadZone(zoneId: ZoneId, spawnX?: number, spawnZ?: number): Promise<void> {
+    const token = ++this.loadToken;
     const def = ZONES[zoneId];
     this.currentZone = def;
+    this.activeInteractable = null;
+    this.lastPrompt = null;
+    this.cb.onPrompt(null);
+    this.zoneTime = 0;
     this.state.zone = zoneId;
     this.state.playerX = spawnX ?? def.spawnX;
     this.state.playerZ = spawnZ ?? def.spawnZ;
     this.rowan.group.position.set(this.state.playerX, 0, this.state.playerZ);
 
+    this.tamsin.group.visible = this.state.metTamsin;
+    this.tamsin.group.position.set(this.state.playerX - 0.75, 0, this.state.playerZ - 0.3);
+    this.tamsinFacing = this.facing;
+    this.trail = [];
+
     // Clear previous zone geometry & rigs
-    while (this.worldGroup.children.length > 0) {
-      this.worldGroup.remove(this.worldGroup.children[0]);
-    }
+    disposeTree(this.worldGroup);
+    this.worldGroup.clear();
     this.lanterns = [];
     this.winMats = [];
     this.rainLines = null;
@@ -260,7 +274,8 @@ export class WorldScene {
     this.patrols = [];
     this.bellRigs = [];
     this.chestMeshes.clear();
-    this.npcGroups = [];
+    this.folk = [];
+    this.animatedProps = [];
     this.summitGlow = null;
 
     const isDawnTown = zoneId === 'town' && this.state.bossDefeated;
@@ -270,15 +285,15 @@ export class WorldScene {
     // Shared zone lighting
     const isInterior = def.weather === 'interior';
     const hemi = new THREE.HemisphereLight(
-      isDawnTown ? '#f4c898' : isInterior ? '#c4a478' : def.weather === 'forest_night' ? '#4d737a' : '#6882ad',
+      isDawnTown ? '#f4c898' : isInterior ? '#d8b488' : def.weather === 'forest_night' ? '#6f9aa4' : '#7c97c4',
       isDawnTown ? '#5e4338' : '#241e26',
-      isDawnTown ? 1.3 : isInterior ? 1.15 : 0.92,
+      isDawnTown ? 1.5 : isInterior ? 1.5 : def.weather === 'forest_night' ? 1.9 : 1.6,
     );
     this.worldGroup.add(hemi);
 
     const key = new THREE.DirectionalLight(
       isDawnTown ? '#ffe0b2' : isInterior ? '#f4cf98' : def.weather === 'forest_night' ? '#9bc2d4' : '#b7c9e8',
-      isDawnTown ? 1.75 : isInterior ? 1.1 : 1.35,
+      isDawnTown ? 2.0 : isInterior ? 1.3 : 1.9,
     );
     key.position.set(-9, 12, 6);
     key.castShadow = true;
@@ -292,18 +307,9 @@ export class WorldScene {
     if (zoneId === 'town') this.buildTown(def);
     else if (zoneId === 'interior_shop') this.buildShopInterior(def);
     else if (zoneId === 'interior_inn') this.buildInnInterior(def);
-    else if (zoneId === 'forest') await this.buildForest(def);
+    else if (zoneId === 'forest') this.buildForest(def);
     else if (zoneId === 'hidden_grove') this.buildHiddenGrove(def);
     else if (zoneId === 'dungeon') this.buildDungeon(def);
-
-    // Populate NPCs for every zone
-    for (let i = 0; i < def.npcs.length; i++) {
-      const npc = def.npcs[i];
-      const sprite = createNpcSpriteGroup(npc.coatColor, npc.accentColor, npc.hairColor, npc.id === 'nora' ? 1.5 : 1.92);
-      sprite.position.set(npc.x, 0, npc.z);
-      this.worldGroup.add(sprite);
-      this.npcGroups.push({ group: sprite, phase: i * 1.1 });
-    }
 
     // Subtle glowing floor markers for portals
     for (const p of def.portals) {
@@ -344,25 +350,96 @@ export class WorldScene {
 
     // Reset camera smoothly & apply preset
     this.camera.position.set(this.state.playerX * 0.35, isInterior ? 4.8 : 5.4, isInterior ? 9.2 : 14.0);
-    this.setPreset(this.preset);
     this.cb.onZoneChanged(def);
+    await Promise.all([this.spawnFolk(def, token), this.spawnPatrols(def, token)]);
   }
 
-  private addLantern(x: number, y: number, z: number, intensity = 5.5, phase = 0, color = '#f5a642'): void {
+  private async spawnFolk(def: ZoneDef, token: number): Promise<void> {
+    await Promise.all(
+      def.npcs.map(async (npc) => {
+        if (npc.joinsParty && this.state.metTamsin) return;
+        const url = npc.spriteUrl ?? `/assets/sprites/folk/${npc.id}.json`;
+        const sheet = await loadSpriteSheet(url);
+        if (token !== this.loadToken || this.disposed) return;
+        const bb = new SpriteBillboard(sheet, npc.height ?? 2.0);
+        bb.play(bb.has('idle_down') ? 'idle_down' : 'idle', true);
+        bb.group.position.set(npc.x, 0, npc.z);
+        this.worldGroup.add(bb.group);
+        this.folk.push({ def: npc, billboard: bb });
+      }),
+    );
+  }
+
+  /** Sculpted set dressing. `pivot` receives the sprite so callers can sway it. */
+  private addProp(name: string, x: number, z: number, height: number, opts: { flip?: boolean; tint?: string; sway?: boolean } = {}): THREE.Group {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0, z);
+    this.worldGroup.add(pivot);
+    if (opts.sway) this.swayTrees.push(pivot);
+    const token = this.loadToken;
+    void loadSpriteSheet(`/assets/sprites/props/${name}.json`)
+      .then((sheet) => {
+        if (token !== this.loadToken || this.disposed) return;
+        const bb = new SpriteBillboard(sheet, height);
+        if (opts.flip) bb.mesh.scale.x = -1;
+        if (opts.tint) bb.material.color.set(opts.tint);
+        pivot.add(bb.group);
+        if (sheet.meta.animations.idle.frames.length > 1) this.animatedProps.push(bb);
+      })
+      .catch((err) => console.error(`Prop ${name} failed to load`, err));
+    return pivot;
+  }
+
+  private addLantern(x: number, y: number, z: number, intensity = 5.5, phase = 0, color = '#f5a642', hung = false): void {
     const postMat = new THREE.MeshStandardMaterial({ color: '#2b221e', roughness: 0.75 });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, y, 6), postMat);
-    pole.position.set(x, y * 0.5, z);
-    pole.castShadow = true;
-    this.worldGroup.add(pole);
+    if (hung) {
+      // Indoors: a thin chain from the rafters
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 4, 4), postMat);
+      chain.position.set(x + 0.32, y + 1.95, z);
+      this.worldGroup.add(chain);
+    } else {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, y, 6), postMat);
+      pole.position.set(x, y * 0.5, z);
+      pole.castShadow = true;
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.42, 5), postMat);
+      arm.rotation.z = Math.PI / 2;
+      arm.position.set(x + 0.17, y - 0.02, z);
+      this.worldGroup.add(pole, arm);
+    }
 
     const pivot = new THREE.Group();
     pivot.position.set(x + 0.32, y - 0.02, z);
     const bulb = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.24, 0.18),
+      new THREE.CylinderGeometry(0.085, 0.07, 0.2, 6),
       new THREE.MeshBasicMaterial({ color: '#ffe39c' }),
     );
-    bulb.position.y = -0.22;
+    bulb.position.y = -0.24;
     pivot.add(bulb);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.13, 6), postMat);
+    cap.position.y = -0.08;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.05, 6), postMat);
+    foot.position.y = -0.365;
+    pivot.add(cap, foot);
+    for (let i = 0; i < 6; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 4), postMat);
+      bar.position.set(Math.cos((i * Math.PI) / 3) * 0.1, -0.24, Math.sin((i * Math.PI) / 3) * 0.1);
+      pivot.add(bar);
+    }
+    // Halo in the damp air, and the pool it throws on the ground
+    const soft = createSoftEdgeTexture();
+    const halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: soft, color, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    halo.scale.setScalar(2.4);
+    halo.position.y = -0.24;
+    pivot.add(halo);
+    const pool = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 3.2),
+      new THREE.MeshBasicMaterial({ map: soft, color, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(x + 0.3, 0.025, z);
+    this.worldGroup.add(pool);
     const light = new THREE.PointLight(color, intensity, 10.5, 1.5);
     light.position.y = -0.26;
     pivot.add(light);
@@ -506,6 +583,11 @@ export class WorldScene {
     this.addLantern(4.8, 3.0, 3.5, 5.6, 3.3);
     this.addLantern(8.8, 3.0, 3.5, 5.2, 4.5);
 
+    this.addProp('barrel', -5.4, -0.75, 1.45);
+    this.addProp('barrel', 8.1, -0.7, 1.5, { flip: true });
+    this.addProp('cat', 2.1, -0.75, 0.72);
+    this.addProp('cat', -6.6, 3.55, 0.68, { flip: true });
+
     // Distant Seventh Belfry towering above town
     const tMat = new THREE.MeshStandardMaterial({ color: '#1b2438', roughness: 0.96 });
     const tower = new THREE.Mesh(new THREE.BoxGeometry(4.6, 18, 4.6), tMat);
@@ -528,15 +610,18 @@ export class WorldScene {
   }
 
   private buildShopInterior(def: ZoneDef): void {
-    const wood = new THREE.MeshStandardMaterial({ color: '#3b291e', roughness: 0.88 });
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(def.width, 0.6, def.depth), wood);
+    const wood = new THREE.MeshStandardMaterial({ map: createPlankTexture(1, 1), roughness: 0.88 });
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(def.width, 0.6, def.depth),
+      new THREE.MeshStandardMaterial({ map: createPlankTexture(3, 2), roughness: 0.84 }),
+    );
     floor.position.set(0, -0.3, 0.6);
     floor.receiveShadow = true;
     this.worldGroup.add(floor);
 
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(def.width, 4.4, 0.4),
-      new THREE.MeshStandardMaterial({ color: '#524034', roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ map: interiorWall(), color: '#d8b48e', roughness: 0.9 }),
     );
     wall.position.set(0, 2.2, -2.1);
     this.worldGroup.add(wall);
@@ -547,10 +632,12 @@ export class WorldScene {
     this.worldGroup.add(shelf);
     const brass = new THREE.MeshStandardMaterial({ color: '#d4b468', roughness: 0.3, metalness: 0.82 });
     for (const bx of [0.5, 1.4, 2.3, 3.2]) {
-      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.36, 10), brass);
+      const bell = new THREE.Mesh(createBellGeometry(0.2, 0.36), brass);
       bell.position.set(bx, 2.12, -1.62);
       this.worldGroup.add(bell);
     }
+
+    this.addProp('barrel', 3.6, -0.9, 1.5);
 
     // Merchant counter
     const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.95, 0.85), wood);
@@ -558,14 +645,14 @@ export class WorldScene {
     counter.castShadow = true;
     this.worldGroup.add(counter);
 
-    this.addLantern(-3.4, 2.6, -1.2, 7.5, 0.4, '#ffc973');
-    this.addLantern(4.15, 2.6, -1.2, 7.0, 2.1, '#ffc973');
+    this.addLantern(-3.4, 2.6, -1.2, 7.5, 0.4, '#ffc973', true);
+    this.addLantern(4.15, 2.6, -1.2, 7.0, 2.1, '#ffc973', true);
   }
 
   private buildInnInterior(def: ZoneDef): void {
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(def.width, 0.6, def.depth),
-      new THREE.MeshStandardMaterial({ color: '#382a23', roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ map: createPlankTexture(3, 2), roughness: 0.86 }),
     );
     floor.position.set(0, -0.3, 0.6);
     floor.receiveShadow = true;
@@ -573,36 +660,47 @@ export class WorldScene {
 
     const wall = new THREE.Mesh(
       new THREE.BoxGeometry(def.width, 4.4, 0.4),
-      new THREE.MeshStandardMaterial({ color: '#453632', roughness: 0.92 }),
+      new THREE.MeshStandardMaterial({ map: interiorWall(), color: '#c8a68c', roughness: 0.92 }),
     );
     wall.position.set(0, 2.2, -2.1);
     this.worldGroup.add(wall);
 
-    // Hearth fireplace glow
-    const hearth = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 1.5, 0.7),
-      new THREE.MeshBasicMaterial({ color: '#f4a242' }),
-    );
-    hearth.position.set(0, 0.75, -1.8);
-    this.worldGroup.add(hearth);
+    // The hearth: everything warm in Vellbridge starts here
+    this.addProp('hearth', 0, -1.72, 3.3);
+    const fire = new THREE.PointLight('#ff9a46', 9, 8, 1.4);
+    fire.position.set(0, 0.8, -0.7);
+    this.worldGroup.add(fire);
+    this.addProp('cat', 1.5, -0.85, 0.72);
+    this.addProp('barrel', -3.5, -1.2, 1.5);
 
     // Tavern tables
-    const tblMat = new THREE.MeshStandardMaterial({ color: '#543c2c', roughness: 0.82 });
+    const tblMat = new THREE.MeshStandardMaterial({ map: createPlankTexture(1, 1), color: '#e6c4a0', roughness: 0.82 });
+    const mugMat = new THREE.MeshStandardMaterial({ color: '#8a7a5a', roughness: 0.4, metalness: 0.5 });
     for (const tx of [-2.8, 2.8]) {
       const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 1.1), tblMat);
       tbl.position.set(tx, 0.78, 0.85);
       tbl.castShadow = true;
       this.worldGroup.add(tbl);
+      for (const [lx, lz] of [[-0.66, -0.4], [0.66, -0.4], [-0.66, 0.4], [0.66, 0.4]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 0.74, 6), tblMat);
+        leg.position.set(tx + lx, 0.37, 0.85 + lz);
+        this.worldGroup.add(leg);
+      }
+      for (const mx of [-0.34, 0.22]) {
+        const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.17, 8), mugMat);
+        mug.position.set(tx + mx, 0.93, 0.8 + mx * 0.5);
+        this.worldGroup.add(mug);
+      }
     }
 
-    this.addLantern(-3.8, 2.5, -1.0, 6.8, 0.0, '#ffb961');
-    this.addLantern(3.8, 2.5, -1.0, 6.8, 1.9, '#ffb961');
+    this.addLantern(-3.8, 2.5, -1.0, 6.8, 0.0, '#ffb961', true);
+    this.addLantern(3.8, 2.5, -1.0, 6.8, 1.9, '#ffb961', true);
   }
 
-  private async buildForest(def: ZoneDef): Promise<void> {
+  private buildForest(def: ZoneDef): void {
     const ground = new THREE.Mesh(
       new THREE.BoxGeometry(def.width, 1.0, def.depth + 4),
-      new THREE.MeshStandardMaterial({ color: '#1b2b27', roughness: 0.96 }),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(false, 7, 4), roughness: 0.96 }),
     );
     ground.position.set(0, -0.5, 0);
     ground.receiveShadow = true;
@@ -611,34 +709,23 @@ export class WorldScene {
     // Cobble-dirt trail
     const path = new THREE.Mesh(
       new THREE.PlaneGeometry(def.width, 2.8),
-      new THREE.MeshStandardMaterial({ color: '#33302c', roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(true, 7, 1), roughness: 0.94 }),
     );
     path.rotation.x = -Math.PI / 2;
     path.position.set(0, 0.01, 0.9);
     path.receiveShadow = true;
     this.worldGroup.add(path);
 
-    // Swaying pine trees framing path & hiding secret grove entrance
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#2b201b', roughness: 0.95 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#1d3c37', roughness: 0.9 });
-    const treeCoords: Array<[number, number]> = [
-      [-8.5, -3.4], [-5.6, -3.6], [-2.5, -3.3], [3.2, -3.4], [6.5, -3.5], [9.2, -3.2],
-      [-7.2, 4.1], [-2.4, 4.2], [4.0, 4.0], [8.5, 4.1],
+    // Tree line: near boughs frame the trail, paler ranks fall away into the mist
+    const near: Array<[string, number, number, number]> = [
+      ['pine_a', -9.1, -3.3, 5.6], ['oldtree', -6.0, -3.5, 4.6], ['pine_b', -3.3, -3.4, 5.9], ['pine_a', 3.9, -3.5, 5.4], ['pine_b', 6.7, -3.3, 6.1], ['oldtree', 9.5, -3.5, 4.8],
     ];
-    for (const [tx, tz] of treeCoords) {
-      const tg = new THREE.Group();
-      tg.position.set(tx, 0, tz);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6), trunkMat);
-      trunk.position.y = 1.1;
-      trunk.castShadow = true;
-      tg.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5, 4.2, 7), leafMat);
-      crown.position.y = 3.4;
-      crown.castShadow = true;
-      tg.add(crown);
-      this.worldGroup.add(tg);
-      this.swayTrees.push(tg);
+    near.forEach(([n, x, z, h], i) => this.addProp(n, x, z, h, { sway: true, flip: i % 2 === 1 }));
+    for (let i = 0; i < 13; i++) {
+      this.addProp(i % 2 ? 'pine_a' : 'pine_b', -12.5 + i * 2.1 + Math.sin(i * 5) * 0.5, -5.2 - (i % 3) * 1.1, 6.2 + Math.sin(i * 3) * 0.8, { sway: true, flip: i % 3 === 0, tint: '#7f97a6' });
     }
+    const ferns: Array<[number, number]> = [[-8.2, -2.0], [-4.7, -2.2], [-1.4, -2.5], [2.6, -2.3], [5.3, -2.1], [8.4, -2.2], [-9.2, 3.6], [-5.5, 3.8], [-0.6, 3.9], [3.1, 3.7], [6.9, 3.8]];
+    ferns.forEach(([x, z], i) => this.addProp(i % 2 ? 'fern_a' : 'fern_b', x, z, 1.05 + (i % 3) * 0.16, { flip: i % 2 === 0 }));
 
     // Glowing fireflies
     const count = 90;
@@ -659,12 +746,16 @@ export class WorldScene {
     this.addLantern(-7.4, 2.8, -1.2, 5.2, 0.5, '#ffd985');
     this.addLantern(1.8, 2.8, -1.5, 4.2, 2.0, '#7ce0c3'); // hints at hidden path!
     this.addLantern(8.2, 2.8, -1.1, 5.2, 3.1, '#ffd985');
+  }
 
-    // Visible patrolling enemies (excluding defeated ones)
-    const mireSheet = await this.mireSheetPromise;
+  /** Visible patrolling enemies, minus any already defeated. */
+  private async spawnPatrols(def: ZoneDef, token: number): Promise<void> {
+    if (this.state.bossDefeated) return;
     for (const e of def.enemies) {
       if (this.state.defeatedEnemies.includes(e.id)) continue;
-      const bb = new SpriteBillboard(mireSheet, 2.35 * (e.scale ?? 1));
+      const sheet = await loadSpriteSheet(e.atlasUrl);
+      if (token !== this.loadToken || this.disposed) return;
+      const bb = new SpriteBillboard(sheet, 2.5 * (e.scale ?? 1));
       bb.group.position.set(e.x, 0, e.z);
       if (e.tintHex) bb.material.color.set(e.tintHex);
       this.worldGroup.add(bb.group);
@@ -682,11 +773,16 @@ export class WorldScene {
   private buildHiddenGrove(def: ZoneDef): void {
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(def.width, 0.8, def.depth),
-      new THREE.MeshStandardMaterial({ color: '#1b2d2b', roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({ map: createForestFloorTexture(false, 4, 3), roughness: 0.94 }),
     );
     floor.position.set(0, -0.4, 0);
     floor.receiveShadow = true;
     this.worldGroup.add(floor);
+
+    [-5.4, -3.6, -1.6, 0.9, 3.0, 5.2].forEach((x, i) =>
+      this.addProp(i % 3 === 1 ? 'oldtree' : i % 2 ? 'pine_a' : 'pine_b', x, -3.0 - (i % 2) * 0.7, 5.4 + (i % 3) * 0.4, { sway: true, flip: i % 2 === 0 }),
+    );
+    [[-3.6, -1.6], [-1.0, -2.3], [2.7, -1.8], [4.3, 1.7], [-4.4, 1.9]].forEach(([x, z], i) => this.addProp(i % 2 ? 'fern_a' : 'fern_b', x, z, 1.1));
 
     const mouldMat = new THREE.MeshStandardMaterial({ color: '#3b4a4b', roughness: 0.8 });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.28, 10, 28), mouldMat);
@@ -750,7 +846,7 @@ export class WorldScene {
       const pivot = new THREE.Group();
       pivot.position.set(b.x, 2.75, b.z);
       const bellMat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.28, metalness: 0.84 });
-      const bellMesh = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.78, 12), bellMat);
+      const bellMesh = new THREE.Mesh(createBellGeometry(0.44, 0.82), bellMat);
       bellMesh.position.y = -0.58;
       bellMesh.castShadow = true;
       pivot.add(bellMesh);
@@ -780,7 +876,9 @@ export class WorldScene {
     }
     if (this.modalOpen) return;
     this.keys.add(k);
-    if (k === 'e' || k === ' ' || k === 'enter') {
+    if (!e.repeat && (k === 'e' || k === ' ' || k === 'enter')) {
+      // Stop here, or the dialogue this opens would treat the same key press as "next line"
+      e.stopImmediatePropagation();
       this.triggerInteract();
     }
   }
@@ -789,7 +887,7 @@ export class WorldScene {
     const px = this.rowan.group.position.x;
     const pz = this.rowan.group.position.z;
     let best: Interactable | null = null;
-    let bestDist = 1.9;
+    let bestDist = Infinity;
 
     const consider = (item: Interactable, radius: number) => {
       const dist = Math.hypot(item.x - px, item.z - pz);
@@ -800,7 +898,8 @@ export class WorldScene {
     };
 
     for (const n of this.currentZone.npcs) {
-      consider({ kind: 'npc', def: n, x: n.x, z: n.z, label: `Talk: ${n.name}` }, 1.85);
+      if (n.joinsParty && this.state.metTamsin) continue;
+      consider({ kind: 'npc', def: n, x: n.x, z: n.z, label: `Talk: ${n.name}` }, n.isShop || n.isQuestGiver ? 2.6 : 1.85); // shopkeepers hear you across the counter
     }
     for (const p of this.currentZone.portals) {
       consider({ kind: 'portal', def: p, x: p.x, z: p.z, label: p.label }, p.radius);
@@ -811,21 +910,53 @@ export class WorldScene {
       }
     }
     for (const b of this.currentZone.bellSwitches ?? []) {
+      if (this.state.puzzleSolved) break;
       consider({ kind: 'bell', def: b, x: b.x, z: b.z, label: `Ring: ${b.label}` }, 1.75);
     }
     return best;
   }
 
+  private updateFollower(dt: number, running: boolean): void {
+    if (!this.tamsin.group.visible) return;
+    const lead = this.rowan.group.position;
+    const me = this.tamsin.group.position;
+    const last = this.trail[this.trail.length - 1];
+    if (!last || Math.hypot(last.x - lead.x, last.y - lead.z) > 0.15) {
+      this.trail.push(new THREE.Vector2(lead.x, lead.z));
+      if (this.trail.length > 40) this.trail.shift();
+    }
+    const gap = Math.hypot(lead.x - me.x, lead.z - me.z);
+    let moving = false;
+    if (gap > 1.05 && this.trail.length > 0) {
+      const target = this.trail[0];
+      const dx = target.x - me.x;
+      const dz = target.y - me.z;
+      const d = Math.hypot(dx, dz);
+      const step = (running ? 4.8 : 2.9) * (gap > 1.6 ? 1.25 : 1) * dt;
+      if (d <= Math.max(step, 0.12)) this.trail.shift();
+      if (d > 0.001) {
+        me.x += (dx / d) * Math.min(step, d);
+        me.z += (dz / d) * Math.min(step, d);
+        this.tamsinFacing = Math.abs(dx) >= Math.abs(dz) ? (dx < 0 ? 'left' : 'right') : dz < 0 ? 'up' : 'down';
+      }
+      moving = true;
+    }
+    this.tamsin.play(`${moving ? (running ? 'run' : 'walk') : 'idle'}_${this.tamsinFacing}`);
+    this.tamsin.update(dt * 1000);
+  }
+
   private tick(ts: number): void {
     if (this.disposed) return;
-    const dt = Math.min(0.05, (ts - this.lastTs) / 1000);
+    const realDt = (ts - this.lastTs) / 1000;
+    const dt = Math.min(0.05, realDt);
     const t = ts * 0.001;
     this.lastTs = ts;
     this.state.playSeconds += dt;
+    this.zoneTime += dt;
 
     // FPS readout
     this.fpsFrames++;
-    this.fpsAccum += dt;
+    this.fpsAccum += realDt;
     if (this.fpsAccum >= 0.4) {
       this.cb.onFps(Math.round(this.fpsFrames / this.fpsAccum));
       this.fpsFrames = 0;
@@ -835,15 +966,19 @@ export class WorldScene {
     // Player movement
     let vx = 0;
     let vz = 0;
+    let gpRun = false;
     if (!this.modalOpen) {
       const gp = pollGamepad();
-      if (this.keys.has('a') || this.keys.has('arrowleft') || this.touchDirs.has('left')) vx -= 1;
-      if (this.keys.has('d') || this.keys.has('arrowright') || this.touchDirs.has('right')) vx += 1;
-      if (this.keys.has('w') || this.keys.has('arrowup') || this.touchDirs.has('up')) vz -= 1;
-      if (this.keys.has('s') || this.keys.has('arrowdown') || this.touchDirs.has('down')) vz += 1;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) vx -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) vx += 1;
+      if (this.keys.has('w') || this.keys.has('arrowup')) vz -= 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) vz += 1;
+      vx += this.touchVec.x;
+      vz += this.touchVec.y;
       if (gp.x !== 0 || gp.y !== 0) {
         vx += gp.x;
         vz += gp.y;
+        gpRun = Math.hypot(gp.x, gp.y) > 0.9;
       }
       if (gp.confirmPressed) {
         this.triggerInteract();
@@ -851,7 +986,7 @@ export class WorldScene {
     }
 
     const moving = vx !== 0 || vz !== 0;
-    const running = moving && (this.keys.has('shift') || this.keys.has('shiftleft'));
+    const running = moving && (this.keys.has('shift') || this.touchVec.length() > 0.85 || gpRun);
     if (this.interacting && (this.rowan.isFinished() || moving)) this.interacting = false;
 
     if (moving) {
@@ -878,11 +1013,15 @@ export class WorldScene {
       this.rowan.play(`idle_${this.facing}`);
     }
     this.rowan.update(dt * 1000);
+    this.updateFollower(dt, running);
 
-    // Subtle NPC idle bob
-    for (const n of this.npcGroups) {
-      n.group.position.y = Math.sin(t * 2.0 + n.phase) * 0.03;
+    // Townsfolk look up and talk with their hands when you stop beside them
+    for (const f of this.folk) {
+      const near = Math.hypot(f.def.x - this.state.playerX, f.def.z - this.state.playerZ) < 1.85;
+      if (f.billboard.has('talk')) f.billboard.play(near ? 'talk' : 'idle');
+      f.billboard.update(dt * 1000);
     }
+    for (const p of this.animatedProps) p.update(dt * 1000);
 
     // Swaying lanterns
     for (const l of this.lanterns) {
@@ -966,12 +1105,15 @@ export class WorldScene {
         const dx = p.billboard.group.position.x - prevX;
         const dz = p.billboard.group.position.z - prevZ;
         if (Math.hypot(dx, dz) > 0.0005) p.facingVec.set(dx, dz).normalize();
+        // Enemy art faces left by default; mirror it when walking right
+        if (Math.abs(p.facingVec.x) > 0.5) p.billboard.mesh.scale.x = p.facingVec.x > 0 ? -1 : 1;
 
         const dist = Math.hypot(
           p.billboard.group.position.x - this.rowan.group.position.x,
           p.billboard.group.position.z - this.rowan.group.position.z,
         );
-        if (dist < 1.18) {
+        // Short grace period so a patrol can't ambush you on the doorstep
+        if (dist < 1.1 && this.zoneTime > 1.2) {
           // Dot product: if player approaches from BEHIND enemy's facing vector -> FIRST TURN!
           const toPlayer = new THREE.Vector2(
             this.rowan.group.position.x - p.billboard.group.position.x,
@@ -988,7 +1130,7 @@ export class WorldScene {
     // Check interactable proximity prompt
     if (!this.modalOpen) {
       this.activeInteractable = this.findNearestInteractable();
-      const prompt = this.activeInteractable ? `[E] ${this.activeInteractable.label}` : null;
+      const prompt = this.activeInteractable?.label ?? null;
       if (prompt !== this.lastPrompt) {
         this.lastPrompt = prompt;
         this.cb.onPrompt(prompt);
@@ -1003,8 +1145,7 @@ export class WorldScene {
     this.camera.position.z += (targetZ - this.camera.position.z) * Math.min(1, dt * 4.5);
     this.camera.lookAt(this.rowan.group.position.x * 0.3, isInterior ? 1.55 : 2.1, -0.7);
 
-    if (this.preset === 'low') this.renderer.render(this.scene, this.camera);
-    else this.composer.render();
+    this.post.render();
 
     this.rafId = requestAnimationFrame((nextTs) => this.tick(nextTs));
   }
@@ -1012,8 +1153,7 @@ export class WorldScene {
   private resize(): void {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.post.setSize(window.innerWidth, window.innerHeight);
   }
 
   public dispose(): void {
@@ -1022,6 +1162,9 @@ export class WorldScene {
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
     window.removeEventListener('resize', this.onResizeBound);
+    disposeTree(this.scene);
+    this.post.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }

@@ -237,3 +237,82 @@ export function createWarmWindowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 52, 64, 4);
   return finalizePixelTex(c, 1, 1);
 }
+
+/** Worn floorboards with staggered joints, nail heads and grain. */
+export function createPlankTexture(repeatX = 3, repeatY = 2): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(128, 128);
+  const rng = mulberry32(77);
+  const tones = ['#4a3426', '#523a2a', '#432f23', '#573f2e'];
+  for (let row = 0; row < 8; row++) {
+    let x = -Math.floor(rng() * 60);
+    while (x < 128) {
+      const w = 52 + Math.floor(rng() * 40);
+      const y = row * 16;
+      ctx.fillStyle = tones[Math.floor(rng() * tones.length)];
+      ctx.fillRect(x, y, w, 16);
+      for (let g = 0; g < 9; g++) {
+        ctx.fillStyle = rng() < 0.6 ? 'rgba(24,14,14,0.28)' : 'rgba(214,170,120,0.14)';
+        ctx.fillRect(x + rng() * w, y + 2 + Math.floor(rng() * 12), 6 + rng() * 22, 1);
+      }
+      ctx.fillStyle = 'rgba(232,190,140,0.18)';
+      ctx.fillRect(x, y, w, 1);
+      ctx.fillStyle = '#21161a';
+      ctx.fillRect(x, y + 15, w, 1);
+      ctx.fillRect(x + w - 1, y, 1, 16);
+      ctx.fillRect(x + 3, y + 4, 1, 1);
+      ctx.fillRect(x + 3, y + 11, 1, 1);
+      x += w;
+    }
+  }
+  return finalizePixelTex(c, repeatX, repeatY);
+}
+
+/** Leaf litter and moss over dark loam; `trail` packs it into trodden earth with pebbles. */
+export function createForestFloorTexture(trail: boolean, repeatX = 6, repeatY = 3): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(128, 128);
+  const rng = mulberry32(trail ? 311 : 208);
+  ctx.fillStyle = trail ? '#3a352f' : '#1f312b';
+  ctx.fillRect(0, 0, 128, 128);
+  const wrap = (x: number, y: number, w: number, h: number) => {
+    for (const ox of [0, -128]) for (const oy of [0, -128]) ctx.fillRect(x + ox, y + oy, w, h);
+  };
+  const blotch = trail ? ['#322d29', '#453e36', '#2c2826'] : ['#19281f', '#294437', '#243a33', '#31503f'];
+  for (let i = 0; i < 210; i++) {
+    ctx.fillStyle = blotch[Math.floor(rng() * blotch.length)];
+    const w = 3 + Math.floor(rng() * 11);
+    wrap(Math.floor(rng() * 128), Math.floor(rng() * 128), w, Math.max(2, w >> 1));
+  }
+  for (let i = 0; i < (trail ? 60 : 170); i++) {
+    const x = Math.floor(rng() * 128);
+    const y = Math.floor(rng() * 128);
+    if (trail) {
+      const s = 2 + Math.floor(rng() * 4);
+      ctx.fillStyle = '#241f1f';
+      wrap(x, y + 1, s + 1, s);
+      ctx.fillStyle = rng() < 0.5 ? '#5d564d' : '#6d675e';
+      wrap(x, y, s, s - 1);
+    } else if (rng() < 0.62) {
+      ctx.fillStyle = rng() < 0.5 ? '#4b7558' : '#3a614a';
+      wrap(x, y, 1, 3);
+      wrap(x + 1, y + 1, 1, 2);
+    } else {
+      ctx.fillStyle = rng() < 0.5 ? '#6b4a30' : '#7d5f38';
+      wrap(x, y, 3, 1);
+      wrap(x + 1, y + 1, 1, 1);
+    }
+  }
+  return finalizePixelTex(c, repeatX, repeatY);
+}
+
+/** Soft round alpha falloff, for path edges, glows and light pools. */
+export function createSoftEdgeTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(64, 64);
+  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+  // Cubic falloff: a linear ramp leaves a visible disc edge against a dark sky
+  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(255,255,255,${((1 - i / 8) ** 3).toFixed(3)})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
