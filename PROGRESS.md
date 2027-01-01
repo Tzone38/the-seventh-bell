@@ -91,6 +91,7 @@
 - [x] Gloom-Moth, Silenced Hound, Vesper Phase 1 and Phase 2
 - [x] Ten townsfolk, cats, pines, ferns, hearth, barrels and standing stones in place of block shapes
 - [x] Battles are staged where they happen: forest trail, belfry or canal bridge
+- [x] Modelled treasure chests and the Summit Arch; Rowan's two cropped sword tips redrawn
 - [x] `/viewer` lists every atlas and all 12 portraits
 
 **Mobile**
@@ -101,10 +102,9 @@
 - [x] HP, SP, levels and items carry between battles; shop purchases reach battle; Tamsin joins at the inn; the Carillon drops the Belfry Key
 - [x] `npm run balance` simulates the battle route for four kinds of player
 - [x] Repeated delay skills weaken until the target acts (they used to lock enemies out of the fight entirely)
-- [x] `scripts/playthrough.cjs` plays title → end screen in a real browser and fails on any console error
+- [x] `scripts/playthrough.cjs` plays title → end screen in a real browser and fails on any console error. Passed: full new game on Low; belfry key → end screen on Medium, High and at phone size
 
 **Not verified here**
 - [ ] 60 fps on a real GPU. The build machine only has software rendering; turn on Settings → Show FPS to check
 - [ ] Real phones and real gamepads
 - [ ] A timed human playthrough (15–20 min is an estimate)
-- [ ] Rowan's sword tip is cut off by the frame edge in one lunge frame of his original attack sheet
